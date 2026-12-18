@@ -1,0 +1,3124 @@
+--// ISTP Delta Chat Script (Full George-Style Edition)
+--// Owner: MODEHR8
+--// Features: Clean Here/Global dark UI, separate floating TopBar squircle buttons
+--// (MSQ VIP, CMR VIP, DM, GRP, Profile, Palette, Info, Games, Connected Players),
+--// Bot: coral-red system messages (no welcome banner), full 10-panel UI suite,
+--// 6 playable mini-games, reply/copy on tap, slash commands, TopBar chat sync,
+--// and MODEHR8 owner controls (Mute & UTF-8 Reverse Text)
+--// FIXED: forward declarations (features now open), R*255 typo, animated developer cat
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local TextChatService = game:GetService("TextChatService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+local SoundService = game:GetService("SoundService")
+local HttpService = game:GetService("HttpService")
+local CoreGui = game:GetService("CoreGui")
+local LocalPlayer = Players.LocalPlayer
+local OWNER_USERNAME = "MODEHR8"
+local isOwner = (LocalPlayer.Name:lower() == OWNER_USERNAME:lower())
+local DEV_GOLD_COLOR = Color3.fromRGB(255, 208, 64)
+local DEV_BADGES = {
+	{ Id = "none", Label = "بدون", Icon = "", Float = false },
+	{ Id = "cat_top", Label = "بزونة فوك الحرف", Icon = "🐱", Float = true },
+	{ Id = "cat_sleep", Label = "بزونة نايمة", Icon = "😺💤", Float = true },
+	{ Id = "cat_crown", Label = "بزونة ملكة", Icon = "👑🐱", Float = true },
+	{ Id = "dog", Label = "جلب", Icon = "🐶", Float = true },
+	{ Id = "stars", Label = "نجمات", Icon = "✨⭐✨", Float = true },
+	{ Id = "crown", Label = "تاج", Icon = "👑", Float = true },
+	{ Id = "frog", Label = "ضفدع", Icon = "🐸", Float = true },
+	{ Id = "duck", Label = "بطة", Icon = "🦆", Float = true },
+	{ Id = "monkey", Label = "قرد", Icon = "🐵", Float = true },
+	{ Id = "ghost", Label = "شبح", Icon = "👻", Float = true },
+	{ Id = "fire", Label = "نار", Icon = "🔥", Float = false },
+	{ Id = "cool", Label = "نظارات", Icon = "😎", Float = false },
+}
+local function getDevBadgeById(bid)
+	for _, b in ipairs(DEV_BADGES) do
+		if b.Id == bid then return b end
+	end
+	return DEV_BADGES[1]
+end
+
+--// Developers list (these users get the animated cat above their name)
+local DEVELOPERS = {
+	[OWNER_USERNAME] = true,
+	-- ضيف أسماء مطورين ثانيين هنا:
+	-- ["اسم_اللاعب"] = true,
+}
+
+--// VIP List (add extra VIP usernames here)
+local VIP_USERS = {
+	[OWNER_USERNAME] = true,
+}
+local isVIP = isOwner or (VIP_USERS[LocalPlayer.Name] == true)
+
+--// Safe GUI parent for executors (Delta, etc.)
+local function getGuiParent()
+	local ok, hui = pcall(function()
+		if typeof(gethui) == "function" then
+			return gethui()
+		end
+		return nil
+	end)
+	if ok and hui then
+		return hui
+	end
+	local okCore = pcall(function()
+		return CoreGui.Name
+	end)
+	if okCore then
+		return CoreGui
+	end
+	return LocalPlayer:WaitForChild("PlayerGui")
+end
+local GuiParent = getGuiParent()
+local GUI_NAME = "ISTP_DeltaChat"
+local TOPBAR_GUI_NAME = "ISTP_DeltaTopButtons"
+for _, name in ipairs({ GUI_NAME, TOPBAR_GUI_NAME }) do
+	local old = GuiParent:FindFirstChild(name)
+	if old then
+		old:Destroy()
+	end
+end
+
+--// Color presets (Solid + Gradient-inspired swatches)
+local COLOR_SWATCHES = {
+	Color3.fromRGB(255, 76, 76),
+	Color3.fromRGB(255, 148, 56),
+	Color3.fromRGB(255, 224, 82),
+	Color3.fromRGB(70, 222, 114),
+	Color3.fromRGB(72, 200, 255),
+	Color3.fromRGB(82, 134, 255),
+	Color3.fromRGB(168, 92, 255),
+	Color3.fromRGB(255, 118, 198),
+	Color3.fromRGB(255, 255, 255),
+	Color3.fromRGB(64, 255, 190),
+	Color3.fromRGB(205, 208, 218),
+	Color3.fromRGB(220, 38, 38),
+	Color3.fromRGB(255, 232, 150),
+	Color3.fromRGB(255, 128, 38),
+	Color3.fromRGB(118, 178, 255),
+	Color3.fromRGB(238, 96, 255),
+	Color3.fromRGB(255, 166, 120),
+	Color3.fromRGB(168, 235, 255),
+	Color3.fromRGB(48, 194, 108),
+	Color3.fromRGB(196, 154, 255),
+}
+
+--// Writing styles (عادي + 1..19)
+local TEXT_STYLES = {
+	[0] = { Name = "عادي", Wrap = function(t) return t end },
+	[1] = { Name = "1", Wrap = function(t) return "★ " .. t .. " ★" end },
+	[2] = { Name = "2", Wrap = function(t) return "『 " .. t .. " 』" end },
+	[3] = { Name = "3", Wrap = function(t) return "【 " .. t .. " 】" end },
+	[4] = { Name = "4", Wrap = function(t) return "❖ " .. t .. " ❖" end },
+	[5] = { Name = "5", Wrap = function(t) return "◈ " .. t .. " ◈" end },
+	[6] = { Name = "6", Wrap = function(t) return "✦ " .. t .. " ✦" end },
+	[7] = { Name = "7", Wrap = function(t) return "« " .. t .. " »" end },
+	[8] = { Name = "8", Wrap = function(t) return "༺ " .. t .. " ༻" end },
+	[9] = { Name = "9", Wrap = function(t) return "♫ " .. t .. " ♫" end },
+	[10] = { Name = "10", Wrap = function(t) return "♛ " .. t .. " ♛" end },
+	[11] = { Name = "11", Wrap = function(t) return "⚡ " .. t .. " ⚡" end },
+	[12] = { Name = "12", Wrap = function(t) return "🔥 " .. t .. " 🔥" end },
+	[13] = { Name = "13", Wrap = function(t) return "✨ " .. t .. " ✨" end },
+	[14] = { Name = "14", Wrap = function(t) return "〔 " .. t .. " 〕" end },
+	[15] = { Name = "15", Wrap = function(t) return "《 " .. t .. " 》" end },
+	[16] = { Name = "16", Wrap = function(t) return "♥ " .. t .. " ♥" end },
+	[17] = { Name = "17", Wrap = function(t) return "● " .. t .. " ●" end },
+	[18] = { Name = "18", Wrap = function(t) return "▸ " .. t .. " ◂" end },
+	[19] = { Name = "19", Wrap = function(t) return "☾ " .. t .. " ☽" end },
+}
+local FONT_SIZES = { 14, 16, 18, 20 }
+local TRANSPARENCIES = { 0.45, 0.25, 0.65, 0.12 }
+
+--// State
+local Settings = {
+	ActiveTab = "Here",
+	MaxMessages = 80,
+	ChatVisible = true,
+	PanelOpen = false,
+	NameColor = Color3.fromRGB(245, 246, 250),
+	TextStyleIndex = 0,
+	FontIndex = 2,
+	TransIndex = 1,
+	CustomAvatarId = "",
+	Bio = "",
+	DevBadge = isOwner and "cat_top" or "none",
+}
+local MutedUsers = {}
+local PersonalMuted = {}
+local ReversedUsers = {}
+local RecentLocalSent = {}
+local SelectedPlayer = nil
+local ActiveReply = nil
+local ActiveMsgTarget = nil
+local ConnectedUsersCount = 1
+local ActiveMusicSound = nil
+local SpectatingPlayer = nil
+local cloudPublish = function() end
+
+--// Forward declarations (FIX: these were used before being defined)
+local SettingsPanel
+local RemoteOnlineUsers = {}
+
+--// Local DM conversations & Groups storage
+local DMConversations = {} -- [playerName] = { DisplayName = ..., UserId = ..., Messages = { {From=..., Text=...} } }
+local GroupsList = {
+	{ Name = "عز كل العراقيين", Leader = "MODEHR8", Members = 1, Max = 15, Joined = true, Public = true, RequireApprove = false, AvatarId = "" },
+	{ Name = "ISTP Clan", Leader = "ISTP", Members = 2, Max = 15, Joined = false, Public = true, RequireApprove = true, AvatarId = "" },
+}
+
+--// Theme colors
+local COLORS = {
+	WindowBg = Color3.fromRGB(22, 24, 28),
+	ModalBg = Color3.fromRGB(16, 17, 25),
+	TabBarBg = Color3.fromRGB(26, 28, 32),
+	TabDividerVert = Color3.fromRGB(115, 118, 128),
+	TabActive = Color3.fromRGB(255, 255, 255),
+	TabInactive = Color3.fromRGB(200, 204, 212),
+	BotCoral = Color3.fromRGB(238, 108, 108),
+	NormalText = Color3.fromRGB(245, 246, 250),
+	MentionText = Color3.fromRGB(255, 218, 108),
+	Gold = Color3.fromRGB(255, 208, 102),
+	GoldText = Color3.fromRGB(24, 20, 12),
+	InputBg = Color3.fromRGB(15, 16, 20),
+	InputStroke = Color3.fromRGB(130, 134, 145),
+	Placeholder = Color3.fromRGB(170, 174, 184),
+	CardBg = Color3.fromRGB(30, 32, 42),
+	CardSelected = Color3.fromRGB(64, 72, 118),
+	MutedText = Color3.fromRGB(166, 172, 186),
+	Danger = Color3.fromRGB(235, 92, 92),
+	Warning = Color3.fromRGB(242, 182, 76),
+	Success = Color3.fromRGB(38, 152, 92),
+	Accent = Color3.fromRGB(118, 136, 255),
+	BorderPurple = Color3.fromRGB(156, 108, 255),
+}
+
+--// UTF-8 safe text reversal
+local function reverseTextUTF8(str)
+	local chars = {}
+	for _, cp in utf8.codes(tostring(str or "")) do
+		table.insert(chars, utf8.char(cp))
+	end
+	local rev = {}
+	for i = #chars, 1, -1 do
+		table.insert(rev, chars[i])
+	end
+	return table.concat(rev)
+end
+
+--// UI helpers
+local function addCorner(parent, scale, offset)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(scale or 0, offset or 0)
+	c.Parent = parent
+	return c
+end
+local function addStroke(parent, color, thickness, transparency)
+	local s = Instance.new("UIStroke")
+	s.Color = color
+	s.Thickness = thickness or 1
+	s.Transparency = transparency or 0
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+	return s
+end
+local function addModalBorder(parent)
+	local stroke = addStroke(parent, Color3.fromRGB(255, 255, 255), 1.4, 0.1)
+	local grad = Instance.new("UIGradient")
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(162, 104, 255)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 198, 108)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(162, 104, 255)),
+	})
+	grad.Rotation = 45
+	grad.Parent = stroke
+	return stroke
+end
+local function getAvatarUrl(userId)
+	return "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId) .. "&w=100&h=100"
+end
+local function drawLine(parent, x1, y1, x2, y2, thickness, color)
+	local dx, dy = x2 - x1, y2 - y1
+	local line = Instance.new("Frame")
+	line.AnchorPoint = Vector2.new(0.5, 0.5)
+	line.Position = UDim2.new(0, (x1 + x2) / 2, 0, (y1 + y2) / 2)
+	line.Size = UDim2.new(0, math.sqrt(dx * dx + dy * dy), 0, thickness)
+	line.Rotation = math.deg(math.atan2(dy, dx))
+	line.BackgroundColor3 = color
+	line.BorderSizePixel = 0
+	line.Parent = parent
+	addCorner(line, 1, 0)
+	return line
+end
+
+--// Vector Icons (pure white, zero gray boxes!)
+local function createGearIcon(parent)
+	local holder = Instance.new("Frame")
+	holder.Size = UDim2.new(0, 24, 0, 24)
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Position = UDim2.new(0.5, 0, 0.5, 0)
+	holder.BackgroundTransparency = 1
+	holder.Parent = parent
+	local outer = Instance.new("Frame")
+	outer.Size = UDim2.new(0, 14, 0, 14)
+	outer.AnchorPoint = Vector2.new(0.5, 0.5)
+	outer.Position = UDim2.new(0.5, 0, 0.5, 0)
+	outer.BackgroundTransparency = 1
+	outer.Parent = holder
+	addCorner(outer, 1, 0)
+	addStroke(outer, COLORS.TabActive, 1.9, 0)
+	local inner = Instance.new("Frame")
+	inner.Size = UDim2.new(0, 6, 0, 6)
+	inner.AnchorPoint = Vector2.new(0.5, 0.5)
+	inner.Position = UDim2.new(0.5, 0, 0.5, 0)
+	inner.BackgroundTransparency = 1
+	inner.Parent = holder
+	addCorner(inner, 1, 0)
+	addStroke(inner, COLORS.TabActive, 1.6, 0)
+	for i = 0, 7 do
+		local ang = i * 45
+		local rad = math.rad(ang)
+		local tooth = Instance.new("Frame")
+		tooth.Size = UDim2.new(0, 3.8, 0, 3.2)
+		tooth.AnchorPoint = Vector2.new(0.5, 0.5)
+		tooth.Position = UDim2.new(0, 12 + math.cos(rad) * 8.8, 0, 12 + math.sin(rad) * 8.8)
+		tooth.Rotation = ang
+		tooth.BackgroundColor3 = COLORS.TabActive
+		tooth.BorderSizePixel = 0
+		tooth.Parent = holder
+		addCorner(tooth, 0, 1)
+	end
+end
+local function createPaperPlaneIcon(parent)
+	local holder = Instance.new("Frame")
+	holder.Size = UDim2.new(0, 22, 0, 22)
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Position = UDim2.new(0.5, 0, 0.5, 0)
+	holder.BackgroundTransparency = 1
+	holder.Parent = parent
+	local c, t = COLORS.TabActive, 1.7
+	drawLine(holder, 2, 9, 19, 3, t, c)
+	drawLine(holder, 19, 3, 13, 20, t, c)
+	drawLine(holder, 2, 9, 9.5, 12.2, t, c)
+	drawLine(holder, 9.5, 12.2, 13, 20, t, c)
+	drawLine(holder, 9.5, 12.2, 18.5, 3.5, 1.3, c)
+end
+local function createProfileIcon(parent, withPlus)
+	local h = Instance.new("Frame")
+	h.Size = UDim2.new(0, 22, 0, 22)
+	h.AnchorPoint = Vector2.new(0.5, 0.5)
+	h.Position = UDim2.new(0.5, withPlus and -2 or 0, 0.5, 0)
+	h.BackgroundTransparency = 1
+	h.ZIndex = parent.ZIndex + 1
+	h.Parent = parent
+	local head = Instance.new("Frame")
+	head.Size = UDim2.new(0, 8, 0, 8)
+	head.AnchorPoint = Vector2.new(0.5, 0.5)
+	head.Position = UDim2.new(0.5, 0, 0.28, 0)
+	head.BackgroundColor3 = COLORS.TabActive
+	head.BorderSizePixel = 0
+	head.ZIndex = h.ZIndex
+	head.Parent = h
+	addCorner(head, 1, 0)
+	local body = Instance.new("Frame")
+	body.Size = UDim2.new(0, 14, 0, 8)
+	body.AnchorPoint = Vector2.new(0.5, 0.5)
+	body.Position = UDim2.new(0.5, 0, 0.78, 0)
+	body.BackgroundColor3 = COLORS.TabActive
+	body.BorderSizePixel = 0
+	body.ZIndex = h.ZIndex
+	body.Parent = h
+	addCorner(body, 1, 0)
+	if withPlus then
+		local plus = Instance.new("TextLabel")
+		plus.Size = UDim2.new(0, 10, 0, 10)
+		plus.Position = UDim2.new(1, -2, 0.42, 0)
+		plus.BackgroundTransparency = 1
+		plus.Font = Enum.Font.GothamBold
+		plus.Text = "+"
+		plus.TextColor3 = COLORS.TabActive
+		plus.TextSize = 14
+		plus.ZIndex = h.ZIndex + 1
+		plus.Parent = h
+	end
+end
+local function createPaletteIcon(parent)
+	local h = Instance.new("Frame")
+	h.Size = UDim2.new(0, 20, 0, 18)
+	h.AnchorPoint = Vector2.new(0.5, 0.5)
+	h.Position = UDim2.new(0.5, 0, 0.5, 0)
+	h.BackgroundColor3 = COLORS.TabActive
+	h.BorderSizePixel = 0
+	h.ZIndex = parent.ZIndex + 1
+	h.Parent = parent
+	addCorner(h, 1, 0)
+	for _, d in ipairs({ { 0.28, 0.34 }, { 0.58, 0.26 }, { 0.76, 0.52 }, { 0.42, 0.72 } }) do
+		local dot = Instance.new("Frame")
+		dot.Size = UDim2.new(0, 4, 0, 4)
+		dot.AnchorPoint = Vector2.new(0.5, 0.5)
+		dot.Position = UDim2.new(d[1], 0, d[2], 0)
+		dot.BackgroundColor3 = Color3.fromRGB(125, 61, 102)
+		dot.BorderSizePixel = 0
+		dot.ZIndex = h.ZIndex + 1
+		dot.Parent = h
+		addCorner(dot, 1, 0)
+	end
+end
+local function createGamepadIcon(parent)
+	local h = Instance.new("Frame")
+	h.Size = UDim2.new(0, 22, 0, 14)
+	h.AnchorPoint = Vector2.new(0.5, 0.5)
+	h.Position = UDim2.new(0.5, 0, 0.5, 0)
+	h.BackgroundColor3 = COLORS.TabActive
+	h.BorderSizePixel = 0
+	h.ZIndex = parent.ZIndex + 1
+	h.Parent = parent
+	addCorner(h, 1, 0)
+	for _, sz in ipairs({ { 2, 6 }, { 6, 2 } }) do
+		local bar = Instance.new("Frame")
+		bar.Size = UDim2.new(0, sz[1], 0, sz[2])
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Position = UDim2.new(0.28, 0, 0.5, 0)
+		bar.BackgroundColor3 = Color3.fromRGB(94, 56, 128)
+		bar.BorderSizePixel = 0
+		bar.ZIndex = h.ZIndex + 1
+		bar.Parent = h
+	end
+	for _, pos in ipairs({ { 0.68, 0.36 }, { 0.78, 0.62 } }) do
+		local b = Instance.new("Frame")
+		b.Size = UDim2.new(0, 3, 0, 3)
+		b.AnchorPoint = Vector2.new(0.5, 0.5)
+		b.Position = UDim2.new(pos[1], 0, pos[2], 0)
+		b.BackgroundColor3 = Color3.fromRGB(94, 56, 128)
+		b.BorderSizePixel = 0
+		b.ZIndex = h.ZIndex + 1
+		b.Parent = h
+		addCorner(b, 1, 0)
+	end
+end
+
+--// ScreenGuis
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = GUI_NAME
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.DisplayOrder = 100
+ScreenGui.Parent = GuiParent
+local TopBarGui = Instance.new("ScreenGui")
+TopBarGui.Name = TOPBAR_GUI_NAME
+TopBarGui.ResetOnSpawn = false
+TopBarGui.IgnoreGuiInset = true
+TopBarGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+TopBarGui.DisplayOrder = 105
+TopBarGui.Parent = GuiParent
+
+--// Short alert toast (used only for VIP lock / copy confirmation — NO welcome banner!)
+local function showAlert(text, accentColor)
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.new(0, 270, 0, 38)
+	bar.AnchorPoint = Vector2.new(0.5, 0)
+	bar.Position = UDim2.new(0.5, 0, 0, -45)
+	bar.BackgroundColor3 = COLORS.ModalBg
+	bar.BackgroundTransparency = 0.06
+	bar.BorderSizePixel = 0
+	bar.ZIndex = 90
+	bar.Parent = TopBarGui
+	addCorner(bar, 0, 10)
+	addStroke(bar, accentColor or COLORS.Gold, 1.3, 0.2)
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -16, 1, 0)
+	lbl.Position = UDim2.new(0, 8, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = Enum.Font.GothamBold
+	lbl.Text = text
+	lbl.TextColor3 = COLORS.NormalText
+	lbl.TextSize = 13
+	lbl.ZIndex = 91
+	lbl.Parent = bar
+	TweenService:Create(bar, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = UDim2.new(0.5, 0, 0, 56),
+	}):Play()
+	task.delay(2.2, function()
+		if not bar or not bar.Parent then
+			return
+		end
+		local tw = TweenService:Create(bar, TweenInfo.new(0.25), { Position = UDim2.new(0.5, 0, 0, -45) })
+		tw:Play()
+		tw.Completed:Wait()
+		if bar and bar.Parent then
+			bar:Destroy()
+		end
+	end)
+end
+
+--// ==========================================
+--// Main Chat Window (Clean Here | Global UI)
+--// ==========================================
+local ChatFrame = Instance.new("Frame")
+ChatFrame.Name = "ChatWindow"
+ChatFrame.Size = UDim2.new(0, 440, 0, 306)
+ChatFrame.Position = UDim2.new(0, 8, 0, 6)
+ChatFrame.BackgroundColor3 = COLORS.WindowBg
+ChatFrame.BackgroundTransparency = TRANSPARENCIES[Settings.TransIndex]
+ChatFrame.BorderSizePixel = 0
+ChatFrame.Parent = ScreenGui
+addCorner(ChatFrame, 0, 12)
+local TabBar = Instance.new("Frame")
+TabBar.Size = UDim2.new(1, 0, 0, 42)
+TabBar.BackgroundColor3 = COLORS.TabBarBg
+TabBar.BackgroundTransparency = 0.08
+TabBar.BorderSizePixel = 0
+TabBar.ZIndex = 2
+TabBar.Parent = ChatFrame
+addCorner(TabBar, 0, 12)
+local TabBarBottomMask = Instance.new("Frame")
+TabBarBottomMask.Size = UDim2.new(1, 0, 0, 14)
+TabBarBottomMask.Position = UDim2.new(0, 0, 1, -14)
+TabBarBottomMask.BackgroundColor3 = COLORS.TabBarBg
+TabBarBottomMask.BackgroundTransparency = 0.08
+TabBarBottomMask.BorderSizePixel = 0
+TabBarBottomMask.ZIndex = 2
+TabBarBottomMask.Parent = TabBar
+local HereTab = Instance.new("TextButton")
+HereTab.Size = UDim2.new(0.5, 0, 1, 0)
+HereTab.BackgroundTransparency = 1
+HereTab.Font = Enum.Font.GothamBold
+HereTab.Text = "Here"
+HereTab.TextColor3 = COLORS.TabActive
+HereTab.TextSize = 16
+HereTab.AutoButtonColor = false
+HereTab.ZIndex = 3
+HereTab.Parent = TabBar
+local GlobalTab = Instance.new("TextButton")
+GlobalTab.Size = UDim2.new(0.5, 0, 1, 0)
+GlobalTab.Position = UDim2.new(0.5, 0, 0, 0)
+GlobalTab.BackgroundTransparency = 1
+GlobalTab.Font = Enum.Font.GothamMedium
+GlobalTab.Text = "Global"
+GlobalTab.TextColor3 = COLORS.TabInactive
+GlobalTab.TextSize = 16
+GlobalTab.AutoButtonColor = false
+GlobalTab.ZIndex = 3
+GlobalTab.Parent = TabBar
+local CenterDivider = Instance.new("Frame")
+CenterDivider.Size = UDim2.new(0, 1, 0, 22)
+CenterDivider.Position = UDim2.new(0.5, 0, 0.5, -11)
+CenterDivider.BackgroundColor3 = COLORS.TabDividerVert
+CenterDivider.BackgroundTransparency = 0.3
+CenterDivider.BorderSizePixel = 0
+CenterDivider.ZIndex = 3
+CenterDivider.Parent = TabBar
+local ActiveIndicator = Instance.new("Frame")
+ActiveIndicator.Size = UDim2.new(0.5, 0, 0, 4)
+ActiveIndicator.Position = UDim2.new(0, 0, 1, -4)
+ActiveIndicator.BackgroundColor3 = COLORS.TabActive
+ActiveIndicator.BorderSizePixel = 0
+ActiveIndicator.ZIndex = 4
+ActiveIndicator.Parent = TabBar
+
+--// Drag ChatFrame via TabBar
+do
+	local dragging, dragStart, startPos = false, nil, nil
+	TabBar.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging, dragStart, startPos = true, input.Position, ChatFrame.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local d = input.Position - dragStart
+			ChatFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+		end
+	end)
+end
+local SettingsBtn = Instance.new("TextButton")
+SettingsBtn.Size = UDim2.new(0, 32, 0, 32)
+SettingsBtn.Position = UDim2.new(1, -42, 0, 50)
+SettingsBtn.BackgroundTransparency = 1
+SettingsBtn.Text = ""
+SettingsBtn.AutoButtonColor = false
+SettingsBtn.ZIndex = 6
+SettingsBtn.Parent = ChatFrame
+createGearIcon(SettingsBtn)
+local function createMessageList(name, visible)
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.Name = name
+	scroll.Size = UDim2.new(1, -56, 1, -110)
+	scroll.Position = UDim2.new(0, 12, 0, 50)
+	scroll.BackgroundTransparency = 1
+	scroll.BorderSizePixel = 0
+	scroll.ScrollBarThickness = 3
+	scroll.ScrollBarImageColor3 = COLORS.TabDividerVert
+	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroll.Visible = visible
+	scroll.ZIndex = 3
+	scroll.Parent = ChatFrame
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 4)
+	layout.Parent = scroll
+	return scroll
+end
+local HereScroll = createMessageList("HereMessages", true)
+local GlobalScroll = createMessageList("GlobalMessages", false)
+
+--// Reply / Copy Action Strip
+local ActionBar = Instance.new("Frame")
+ActionBar.Size = UDim2.new(1, -20, 0, 28)
+ActionBar.Position = UDim2.new(0, 10, 1, -84)
+ActionBar.BackgroundColor3 = COLORS.CardBg
+ActionBar.BackgroundTransparency = 0.08
+ActionBar.BorderSizePixel = 0
+ActionBar.Visible = false
+ActionBar.ZIndex = 12
+ActionBar.Parent = ChatFrame
+addCorner(ActionBar, 0, 8)
+addStroke(ActionBar, COLORS.Accent, 1, 0.4)
+local ActionInfo = Instance.new("TextLabel")
+ActionInfo.Size = UDim2.new(1, -148, 1, 0)
+ActionInfo.Position = UDim2.new(0, 10, 0, 0)
+ActionInfo.BackgroundTransparency = 1
+ActionInfo.Font = Enum.Font.GothamMedium
+ActionInfo.Text = ""
+ActionInfo.TextColor3 = COLORS.TabInactive
+ActionInfo.TextSize = 12
+ActionInfo.TextXAlignment = Enum.TextXAlignment.Left
+ActionInfo.TextTruncate = Enum.TextTruncate.AtEnd
+ActionInfo.ZIndex = 13
+ActionInfo.Parent = ActionBar
+local ReplyActionBtn = Instance.new("TextButton")
+ReplyActionBtn.Size = UDim2.new(0, 44, 0, 22)
+ReplyActionBtn.Position = UDim2.new(1, -138, 0.5, -11)
+ReplyActionBtn.BackgroundColor3 = COLORS.Accent
+ReplyActionBtn.Font = Enum.Font.GothamBold
+ReplyActionBtn.Text = "رد"
+ReplyActionBtn.TextColor3 = Color3.new(1, 1, 1)
+ReplyActionBtn.TextSize = 12
+ReplyActionBtn.ZIndex = 13
+ReplyActionBtn.Parent = ActionBar
+addCorner(ReplyActionBtn, 0, 6)
+local CopyActionBtn = Instance.new("TextButton")
+CopyActionBtn.Size = UDim2.new(0, 48, 0, 22)
+CopyActionBtn.Position = UDim2.new(1, -88, 0.5, -11)
+CopyActionBtn.BackgroundColor3 = COLORS.Success
+CopyActionBtn.Font = Enum.Font.GothamBold
+CopyActionBtn.Text = "نسخ"
+CopyActionBtn.TextColor3 = Color3.new(1, 1, 1)
+CopyActionBtn.TextSize = 12
+CopyActionBtn.ZIndex = 13
+CopyActionBtn.Parent = ActionBar
+addCorner(CopyActionBtn, 0, 6)
+local CloseActionBtn = Instance.new("TextButton")
+CloseActionBtn.Size = UDim2.new(0, 28, 0, 22)
+CloseActionBtn.Position = UDim2.new(1, -34, 0.5, -11)
+CloseActionBtn.BackgroundColor3 = COLORS.Danger
+CloseActionBtn.Font = Enum.Font.GothamBold
+CloseActionBtn.Text = "×"
+CloseActionBtn.TextColor3 = Color3.new(1, 1, 1)
+CloseActionBtn.TextSize = 14
+CloseActionBtn.ZIndex = 13
+CloseActionBtn.Parent = ActionBar
+addCorner(CloseActionBtn, 0, 6)
+
+--// ==========================================
+--// Animated Developer Cat 🐱 (walks, runs, licks paw, lies down, sleeps, laughs, plays)
+--// ==========================================
+local function animateCat(track, cat, badgeId, nameLbl)
+	local crown = (badgeId == "cat_crown") and "👑" or ""
+	local rng = Random.new()
+	local x = 0
+	local function maxX()
+		local w = (nameLbl and nameLbl.AbsoluteSize.X or 0)
+		return math.max(30, w - 22)
+	end
+	local function setText(t)
+		if cat.Parent then cat.Text = crown .. t end
+	end
+	local function alive()
+		return cat and cat.Parent ~= nil
+	end
+	local function moveTo(nx, speed)
+		local dist = math.abs(nx - x)
+		if dist < 2 or not alive() then return end
+		local dur = dist / speed
+		TweenService:Create(cat, TweenInfo.new(dur, Enum.EasingStyle.Linear), { Position = UDim2.new(0, nx, 0, 0) }):Play()
+		local t0 = tick()
+		while tick() - t0 < dur and alive() do
+			cat.Rotation = math.sin((tick() - t0) * 14) * 6
+			task.wait(0.05)
+		end
+		if alive() then cat.Rotation = 0 end
+		x = nx
+	end
+	local function lick()
+		for i = 1, 6 do
+			if not alive() then return end
+			setText(i % 2 == 0 and "😺" or "🐱🐾")
+			task.wait(0.3)
+		end
+	end
+	local function lieDown()
+		if not alive() then return end
+		setText("🐈")
+		cat.Rotation = -90
+		cat.Position = UDim2.new(0, x, 0, 3)
+		task.wait(2.5)
+		if not alive() then return end
+		cat.Rotation = 0
+		cat.Position = UDim2.new(0, x, 0, 0)
+	end
+	local function sleep()
+		if not alive() then return end
+		setText("😺💤")
+		cat.Position = UDim2.new(0, x, 0, 2)
+		task.wait(4)
+		if not alive() then return end
+		cat.Position = UDim2.new(0, x, 0, 0)
+	end
+	local function laugh()
+		setText("😹")
+		for i = 1, 10 do
+			if not alive() then return end
+			cat.Rotation = (i % 2 == 0) and 12 or -12
+			task.wait(0.15)
+		end
+		if alive() then cat.Rotation = 0 end
+	end
+	local function play()
+		setText("🐱🧶")
+		for i = 1, 3 do
+			if not alive() then return end
+			cat.Position = UDim2.new(0, x, 0, -3)
+			task.wait(0.2)
+			if not alive() then return end
+			cat.Position = UDim2.new(0, x, 0, 0)
+			task.wait(0.2)
+		end
+	end
+	task.spawn(function()
+		task.wait(rng:NextNumber(0, 1.5))
+		while alive() do
+			local r = rng:NextInteger(1, 8)
+			if r <= 2 then
+				setText("🐈")
+				moveTo(rng:NextNumber(0, maxX()), 14)
+			elseif r == 3 then
+				setText("🐈💨")
+				moveTo(rng:NextNumber(0, maxX()), 45)
+			elseif r == 4 then
+				lick()
+			elseif r == 5 then
+				lieDown()
+			elseif r == 6 then
+				sleep()
+			elseif r == 7 then
+				laugh()
+			else
+				play()
+			end
+			setText("🐱")
+			task.wait(rng:NextNumber(0.4, 1.2))
+		end
+	end)
+end
+
+--// Split-label message row (sender color + crisp white text, RichText = false so Arabic NEVER clips!)
+local messageCounter = 0
+local function appendRowMessage(scrollFrame, senderPrefix, senderColor, bodyText, bodyColor, senderNameForAction, badgeId)
+	if not bodyText or tostring(bodyText):match("^%s*$") then
+		return
+	end
+	messageCounter += 1
+	local row = Instance.new("TextButton")
+	row.Name = "Msg_" .. messageCounter
+	row.LayoutOrder = messageCounter
+	row.Size = UDim2.new(1, -6, 0, 0)
+	row.AutomaticSize = Enum.AutomaticSize.Y
+	row.BackgroundTransparency = 1
+	row.AutoButtonColor = false
+	row.Text = ""
+	row.ZIndex = 4
+	row.Parent = scrollFrame
+	local rowLayout = Instance.new("UIListLayout")
+	rowLayout.FillDirection = Enum.FillDirection.Horizontal
+	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	rowLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+	rowLayout.Padding = UDim.new(0, 6)
+	rowLayout.Parent = row
+	local badgeInfo = badgeId and getDevBadgeById(badgeId) or nil
+	local hasFloat = badgeInfo and badgeInfo.Icon ~= "" and badgeInfo.Float
+	local inlineIcon = (badgeInfo and badgeInfo.Icon ~= "" and not badgeInfo.Float) and (badgeInfo.Icon .. " ") or ""
+	local nameHolder = Instance.new("Frame")
+	nameHolder.LayoutOrder = 1
+	nameHolder.Size = UDim2.new(0, 0, 0, 0)
+	nameHolder.AutomaticSize = Enum.AutomaticSize.XY
+	nameHolder.BackgroundTransparency = 1
+	nameHolder.ZIndex = 5
+	nameHolder.Parent = row
+	local nameLbl -- declared early so the cat can read its width
+	if hasFloat then
+		local topPad = Instance.new("Frame")
+		topPad.Size = UDim2.new(0, 0, 0, 12)
+		topPad.BackgroundTransparency = 1
+		topPad.Parent = nameHolder
+		local track = Instance.new("Frame")
+		track.Size = UDim2.new(0, 0, 0, 14)
+		track.Position = UDim2.new(0, 0, 0, -2)
+		track.BackgroundTransparency = 1
+		track.ZIndex = 6
+		track.Parent = nameHolder
+		local floatBadge = Instance.new("TextLabel")
+		floatBadge.Size = UDim2.new(0, 40, 0, 14)
+		floatBadge.Position = UDim2.new(0, 0, 0, 0)
+		floatBadge.BackgroundTransparency = 1
+		floatBadge.Font = Enum.Font.GothamBold
+		floatBadge.Text = badgeInfo.Icon
+		floatBadge.TextSize = 13
+		floatBadge.TextXAlignment = Enum.TextXAlignment.Left
+		floatBadge.ZIndex = 6
+		floatBadge.Parent = track
+		badgeInfo._pendingCat = nil
+		if tostring(badgeId):sub(1, 3) == "cat" then
+			task.defer(function()
+				animateCat(track, floatBadge, badgeId, nameLbl)
+			end)
+		end
+	end
+	nameLbl = Instance.new("TextLabel")
+	nameLbl.Size = UDim2.new(0, 0, 0, 0)
+	nameLbl.Position = UDim2.new(0, 0, 0, hasFloat and 11 or 0)
+	nameLbl.AutomaticSize = Enum.AutomaticSize.XY
+	nameLbl.BackgroundTransparency = 1
+	nameLbl.Font = Enum.Font.GothamBold
+	nameLbl.RichText = false
+	nameLbl.Text = inlineIcon .. tostring(senderPrefix) .. ":"
+	nameLbl.TextColor3 = senderColor or COLORS.NormalText
+	nameLbl.TextSize = FONT_SIZES[Settings.FontIndex]
+	nameLbl.TextStrokeTransparency = 0.55
+	nameLbl.TextStrokeColor3 = Color3.new(0, 0, 0)
+	nameLbl.ZIndex = 5
+	nameLbl.Parent = nameHolder
+	local bodyLbl = Instance.new("TextLabel")
+	bodyLbl.LayoutOrder = 2
+	bodyLbl.Size = UDim2.new(1, -110, 0, 0)
+	bodyLbl.AutomaticSize = Enum.AutomaticSize.Y
+	bodyLbl.BackgroundTransparency = 1
+	bodyLbl.Font = Enum.Font.GothamBold
+	bodyLbl.RichText = false
+	bodyLbl.Text = tostring(bodyText)
+	bodyLbl.TextColor3 = bodyColor or COLORS.NormalText
+	bodyLbl.TextSize = FONT_SIZES[Settings.FontIndex]
+	bodyLbl.TextWrapped = true
+	bodyLbl.TextXAlignment = Enum.TextXAlignment.Left
+	bodyLbl.TextStrokeTransparency = 0.55
+	bodyLbl.TextStrokeColor3 = Color3.new(0, 0, 0)
+	bodyLbl.ZIndex = 5
+	bodyLbl.Parent = row
+	row.MouseButton1Click:Connect(function()
+		ActiveMsgTarget = {
+			Name = senderNameForAction or tostring(senderPrefix),
+			Text = tostring(bodyText),
+		}
+		ActionInfo.Text = ActiveMsgTarget.Name .. ": " .. ActiveMsgTarget.Text
+		ReplyActionBtn.Visible = true
+		CopyActionBtn.Visible = true
+		ActionBar.Visible = true
+	end)
+	local rows = {}
+	for _, ch in ipairs(scrollFrame:GetChildren()) do
+		if ch:IsA("TextButton") then
+			table.insert(rows, ch)
+		end
+	end
+	if #rows > Settings.MaxMessages then
+		rows[1]:Destroy()
+	end
+	task.defer(function()
+		if scrollFrame and scrollFrame.Parent then
+			scrollFrame.CanvasPosition = Vector2.new(0, math.max(0, scrollFrame.AbsoluteCanvasSize.Y))
+		end
+	end)
+end
+
+--// Exact Bot: format from user screenshot (coral-red "Bot:" + white text)
+local function addBotMessage(text, scrollOverride)
+	appendRowMessage(scrollOverride or HereScroll, "Bot", COLORS.BotCoral, text, COLORS.NormalText, "Bot")
+end
+local function setTab(tabName)
+	Settings.ActiveTab = tabName
+	local isHere = (tabName == "Here")
+	HereScroll.Visible = isHere
+	GlobalScroll.Visible = not isHere
+	HereTab.TextColor3 = isHere and COLORS.TabActive or COLORS.TabInactive
+	HereTab.Font = isHere and Enum.Font.GothamBold or Enum.Font.GothamMedium
+	GlobalTab.TextColor3 = isHere and COLORS.TabInactive or COLORS.TabActive
+	GlobalTab.Font = isHere and Enum.Font.GothamMedium or Enum.Font.GothamBold
+	TweenService:Create(ActiveIndicator, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = isHere and UDim2.new(0, 0, 1, -4) or UDim2.new(0.5, 0, 1, -4),
+	}):Play()
+end
+HereTab.MouseButton1Click:Connect(function() setTab("Here") end)
+GlobalTab.MouseButton1Click:Connect(function() setTab("Global") end)
+
+--// ==========================================
+--// Reusable Center Modal Window (matches all 10 screenshots!)
+--// ==========================================
+local ModalOverlay = Instance.new("Frame")
+ModalOverlay.Name = "FeatureModal"
+ModalOverlay.Size = UDim2.new(0, 356, 0, 340)
+ModalOverlay.AnchorPoint = Vector2.new(0.5, 0.5)
+ModalOverlay.Position = UDim2.new(0.5, 0, 0.54, 0)
+ModalOverlay.BackgroundColor3 = COLORS.ModalBg
+ModalOverlay.BackgroundTransparency = 0.04
+ModalOverlay.BorderSizePixel = 0
+ModalOverlay.Visible = false
+ModalOverlay.ZIndex = 40
+ModalOverlay.Parent = TopBarGui
+addCorner(ModalOverlay, 0, 14)
+addModalBorder(ModalOverlay)
+local ModalTitle = Instance.new("TextLabel")
+ModalTitle.Size = UDim2.new(1, -54, 0, 34)
+ModalTitle.Position = UDim2.new(0, 14, 0, 6)
+ModalTitle.BackgroundTransparency = 1
+ModalTitle.Font = Enum.Font.GothamBold
+ModalTitle.Text = ""
+ModalTitle.TextColor3 = COLORS.NormalText
+ModalTitle.TextSize = 15
+ModalTitle.TextXAlignment = Enum.TextXAlignment.Left
+ModalTitle.ZIndex = 41
+ModalTitle.Parent = ModalOverlay
+local ModalClose = Instance.new("TextButton")
+ModalClose.Size = UDim2.new(0, 28, 0, 28)
+ModalClose.Position = UDim2.new(1, -36, 0, 9)
+ModalClose.BackgroundTransparency = 1
+ModalClose.Font = Enum.Font.GothamBold
+ModalClose.Text = "×"
+ModalClose.TextColor3 = COLORS.BotCoral
+ModalClose.TextSize = 20
+ModalClose.ZIndex = 42
+ModalClose.Parent = ModalOverlay
+local ModalDivider = Instance.new("Frame")
+ModalDivider.Size = UDim2.new(1, -24, 0, 1)
+ModalDivider.Position = UDim2.new(0, 12, 0, 42)
+ModalDivider.BackgroundColor3 = COLORS.Gold
+ModalDivider.BackgroundTransparency = 0.65
+ModalDivider.BorderSizePixel = 0
+ModalDivider.ZIndex = 41
+ModalDivider.Parent = ModalOverlay
+local ModalBody = Instance.new("Frame")
+ModalBody.Size = UDim2.new(1, -24, 1, -56)
+ModalBody.Position = UDim2.new(0, 12, 0, 48)
+ModalBody.BackgroundTransparency = 1
+ModalBody.ZIndex = 41
+ModalBody.Parent = ModalOverlay
+local activeModalName = nil
+local function clearModal()
+	for _, ch in ipairs(ModalBody:GetChildren()) do
+		ch:Destroy()
+	end
+end
+local function closeModal()
+	ModalOverlay.Visible = false
+	activeModalName = nil
+end
+ModalClose.MouseButton1Click:Connect(closeModal)
+local function openModal(name, title, height, builderFn)
+	if ModalOverlay.Visible and activeModalName == name then
+		closeModal()
+		return
+	end
+	if SettingsPanel then
+		SettingsPanel.Visible = false
+	end
+	Settings.PanelOpen = false
+	activeModalName = name
+	ModalTitle.Text = title
+	ModalOverlay.Size = UDim2.new(0, 356, 0, height or 340)
+	clearModal()
+	builderFn()
+	ModalOverlay.Visible = true
+end
+
+--// Helper inside ModalBody
+local function makeScrollList(posY, heightOffset)
+	local s = Instance.new("ScrollingFrame")
+	s.Size = UDim2.new(1, 0, 1, heightOffset or -posY)
+	s.Position = UDim2.new(0, 0, 0, posY)
+	s.BackgroundTransparency = 1
+	s.BorderSizePixel = 0
+	s.ScrollBarThickness = 3
+	s.ScrollBarImageColor3 = COLORS.TabDividerVert
+	s.CanvasSize = UDim2.new(0, 0, 0, 0)
+	s.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	s.ZIndex = 42
+	s.Parent = ModalBody
+	local l = Instance.new("UIListLayout")
+	l.SortOrder = Enum.SortOrder.LayoutOrder
+	l.Padding = UDim.new(0, 6)
+	l.Parent = s
+	return s
+end
+
+--// ==========================================
+--// Settings Panel (Normal vs MODEHR8 Owner)
+--// ==========================================
+SettingsPanel = Instance.new("Frame")
+SettingsPanel.Size = UDim2.new(0, 260, 0, isOwner and 236 or 96)
+SettingsPanel.Position = UDim2.new(0, ChatFrame.Position.X.Offset + ChatFrame.Size.X.Offset - 270, 0, ChatFrame.Position.Y.Offset + 86)
+SettingsPanel.BackgroundColor3 = COLORS.ModalBg
+SettingsPanel.BackgroundTransparency = 0.05
+SettingsPanel.BorderSizePixel = 0
+SettingsPanel.Visible = false
+SettingsPanel.ZIndex = 20
+SettingsPanel.Parent = ScreenGui
+addCorner(SettingsPanel, 0, 12)
+addModalBorder(SettingsPanel)
+local function syncSettingsPosition()
+	SettingsPanel.Position = UDim2.new(
+		ChatFrame.Position.X.Scale,
+		ChatFrame.Position.X.Offset + ChatFrame.Size.X.Offset - 270,
+		ChatFrame.Position.Y.Scale,
+		ChatFrame.Position.Y.Offset + 86
+	)
+end
+local PanelTitle = Instance.new("TextLabel")
+PanelTitle.Size = UDim2.new(1, -24, 0, 28)
+PanelTitle.Position = UDim2.new(0, 12, 0, 8)
+PanelTitle.BackgroundTransparency = 1
+PanelTitle.Font = Enum.Font.GothamBold
+PanelTitle.Text = isOwner and "إعدادات المالك • MODEHR8" or "إعدادات الشات • ISTP"
+PanelTitle.TextColor3 = isOwner and COLORS.Gold or COLORS.TabActive
+PanelTitle.TextSize = 14
+PanelTitle.TextXAlignment = Enum.TextXAlignment.Left
+PanelTitle.ZIndex = 21
+PanelTitle.Parent = SettingsPanel
+local OnlineLabel = Instance.new("TextLabel")
+OnlineLabel.Size = UDim2.new(1, -24, 0, 38)
+OnlineLabel.Position = UDim2.new(0, 12, 0, 42)
+OnlineLabel.BackgroundColor3 = COLORS.CardBg
+OnlineLabel.Font = Enum.Font.GothamBold
+OnlineLabel.Text = "المتصلين بالسكربت: " .. tostring(ConnectedUsersCount)
+OnlineLabel.TextColor3 = Color3.fromRGB(100, 212, 142)
+OnlineLabel.TextSize = 14
+OnlineLabel.ZIndex = 21
+OnlineLabel.Parent = SettingsPanel
+addCorner(OnlineLabel, 0, 8)
+local function countScriptUsers()
+	local cnt = 1 -- أنت
+	for uid, info in pairs(RemoteOnlineUsers) do
+		if uid ~= LocalPlayer.UserId and (tick() - info.LastSeen) < 60 then
+			cnt += 1
+		end
+	end
+	return cnt
+end
+local function updateOnlineCount()
+	ConnectedUsersCount = countScriptUsers()
+	OnlineLabel.Text = "المتصلين بالسكربت: " .. tostring(ConnectedUsersCount)
+end
+local refreshPlayerList = function() end
+if isOwner then
+	local OwnerHeader = Instance.new("TextLabel")
+	OwnerHeader.Size = UDim2.new(1, -24, 0, 20)
+	OwnerHeader.Position = UDim2.new(0, 12, 0, 88)
+	OwnerHeader.BackgroundTransparency = 1
+	OwnerHeader.Font = Enum.Font.GothamBold
+	OwnerHeader.Text = "اختر لاعب للتحكم:"
+	OwnerHeader.TextColor3 = COLORS.MutedText
+	OwnerHeader.TextSize = 12
+	OwnerHeader.TextXAlignment = Enum.TextXAlignment.Left
+	OwnerHeader.ZIndex = 21
+	OwnerHeader.Parent = SettingsPanel
+	local PlayerListFrame = Instance.new("ScrollingFrame")
+	PlayerListFrame.Size = UDim2.new(1, -24, 0, 74)
+	PlayerListFrame.Position = UDim2.new(0, 12, 0, 110)
+	PlayerListFrame.BackgroundColor3 = COLORS.InputBg
+	PlayerListFrame.BackgroundTransparency = 0.25
+	PlayerListFrame.BorderSizePixel = 0
+	PlayerListFrame.ScrollBarThickness = 3
+	PlayerListFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+	PlayerListFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	PlayerListFrame.ZIndex = 21
+	PlayerListFrame.Parent = SettingsPanel
+	addCorner(PlayerListFrame, 0, 8)
+	local pLayout = Instance.new("UIListLayout")
+	pLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	pLayout.Padding = UDim.new(0, 3)
+	pLayout.Parent = PlayerListFrame
+	local MuteBtn = Instance.new("TextButton")
+	MuteBtn.Size = UDim2.new(0.48, -6, 0, 34)
+	MuteBtn.Position = UDim2.new(0, 12, 0, 192)
+	MuteBtn.BackgroundColor3 = COLORS.Danger
+	MuteBtn.Font = Enum.Font.GothamBold
+	MuteBtn.Text = "ميوت"
+	MuteBtn.TextColor3 = Color3.new(1, 1, 1)
+	MuteBtn.TextSize = 13
+	MuteBtn.ZIndex = 21
+	MuteBtn.Parent = SettingsPanel
+	addCorner(MuteBtn, 0, 8)
+	local ReverseBtn = Instance.new("TextButton")
+	ReverseBtn.Size = UDim2.new(0.48, -6, 0, 34)
+	ReverseBtn.Position = UDim2.new(0.52, -6, 0, 192)
+	ReverseBtn.BackgroundColor3 = COLORS.Accent
+	ReverseBtn.Font = Enum.Font.GothamBold
+	ReverseBtn.Text = "قلب الحجي"
+	ReverseBtn.TextColor3 = Color3.new(1, 1, 1)
+	ReverseBtn.TextSize = 13
+	ReverseBtn.ZIndex = 21
+	ReverseBtn.Parent = SettingsPanel
+	addCorner(ReverseBtn, 0, 8)
+	local function updateActionButtons()
+		if not SelectedPlayer then
+			MuteBtn.Text, ReverseBtn.Text = "ميوت", "قلب الحجي"
+			return
+		end
+		MuteBtn.Text = MutedUsers[SelectedPlayer.UserId] and "فك ميوت" or "ميوت"
+		ReverseBtn.Text = ReversedUsers[SelectedPlayer.UserId] and "إلغاء القلب" or "قلب الحجي"
+	end
+	refreshPlayerList = function()
+		for _, ch in ipairs(PlayerListFrame:GetChildren()) do
+			if ch:IsA("TextButton") then
+				ch:Destroy()
+			end
+		end
+		local seenIds = {}
+		local candidates = {}
+		-- Add all server players (including self for instant testing!)
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if not seenIds[plr.UserId] then
+				seenIds[plr.UserId] = true
+				table.insert(candidates, {
+					UserId = plr.UserId,
+					DisplayName = plr.DisplayName .. (plr == LocalPlayer and " (أنت)" or ""),
+					Name = plr.Name,
+				})
+			end
+		end
+		-- Also include remote script users from other servers
+		for uid, info in pairs(RemoteOnlineUsers) do
+			if not seenIds[uid] then
+				seenIds[uid] = true
+				table.insert(candidates, {
+					UserId = uid,
+					DisplayName = (info.DisplayName or info.Name) .. " (خارجي)",
+					Name = info.Name or "Player",
+				})
+			end
+		end
+		for _, item in ipairs(candidates) do
+			local btn = Instance.new("TextButton")
+			btn.Size = UDim2.new(1, -6, 0, 26)
+			btn.BackgroundColor3 = (SelectedPlayer and SelectedPlayer.UserId == item.UserId) and COLORS.CardSelected or COLORS.CardBg
+			btn.Font = Enum.Font.GothamMedium
+			btn.TextSize = 12
+			btn.TextColor3 = COLORS.NormalText
+			btn.TextXAlignment = Enum.TextXAlignment.Left
+			btn.ZIndex = 22
+			local tags = {}
+			if MutedUsers[item.UserId] then table.insert(tags, "ميوت") end
+			if ReversedUsers[item.UserId] then table.insert(tags, "مقلوب") end
+			btn.Text = "  " .. item.DisplayName .. ((#tags > 0) and (" [" .. table.concat(tags, "/") .. "]") or "")
+			btn.Parent = PlayerListFrame
+			addCorner(btn, 0, 6)
+			btn.MouseButton1Click:Connect(function()
+				SelectedPlayer = item
+				updateActionButtons()
+				refreshPlayerList()
+			end)
+		end
+		updateActionButtons()
+	end
+	MuteBtn.MouseButton1Click:Connect(function()
+		if not SelectedPlayer then addBotMessage("اختر لاعب أولاً من القائمة.") return end
+		local uid = SelectedPlayer.UserId
+		if MutedUsers[uid] then
+			MutedUsers[uid] = nil
+			cloudPublish({ t = "mod", action = "mute", targetId = uid, state = false })
+			addBotMessage("تم فك الميوت عن " .. SelectedPlayer.DisplayName .. ".")
+			showAlert("تم فك الميوت: " .. SelectedPlayer.DisplayName, COLORS.Success)
+		else
+			MutedUsers[uid] = true
+			cloudPublish({ t = "mod", action = "mute", targetId = uid, state = true })
+			addBotMessage("تم بلع ميوت لـ " .. SelectedPlayer.DisplayName .. ".")
+			showAlert("تم الميوت: " .. SelectedPlayer.DisplayName, COLORS.Danger)
+		end
+		refreshPlayerList()
+	end)
+	ReverseBtn.MouseButton1Click:Connect(function()
+		if not SelectedPlayer then addBotMessage("اختر لاعب أولاً من القائمة.") return end
+		local uid = SelectedPlayer.UserId
+		if ReversedUsers[uid] then
+			ReversedUsers[uid] = nil
+			cloudPublish({ t = "mod", action = "reverse", targetId = uid, state = false })
+			addBotMessage("تم إلغاء قلب الحجي عن " .. SelectedPlayer.DisplayName .. ".")
+			showAlert("تم إلغاء القلب: " .. SelectedPlayer.DisplayName, COLORS.Success)
+		else
+			ReversedUsers[uid] = true
+			cloudPublish({ t = "mod", action = "reverse", targetId = uid, state = true })
+			addBotMessage("تم تفعيل قلب الحجي على " .. SelectedPlayer.DisplayName .. ".")
+			showAlert("تم قلب حجي: " .. SelectedPlayer.DisplayName, COLORS.Accent)
+		end
+		refreshPlayerList()
+	end)
+end
+SettingsBtn.MouseButton1Click:Connect(function()
+	Settings.PanelOpen = not Settings.PanelOpen
+	if Settings.PanelOpen then
+		closeModal()
+		syncSettingsPosition()
+		updateOnlineCount()
+		if isOwner then refreshPlayerList() end
+	end
+	SettingsPanel.Visible = Settings.PanelOpen
+end)
+
+--// Bottom Input Bar
+local InputContainer = Instance.new("Frame")
+InputContainer.Size = UDim2.new(1, -20, 0, 42)
+InputContainer.Position = UDim2.new(0, 10, 1, -52)
+InputContainer.BackgroundColor3 = COLORS.InputBg
+InputContainer.BackgroundTransparency = 0.65
+InputContainer.BorderSizePixel = 0
+InputContainer.ZIndex = 3
+InputContainer.Parent = ChatFrame
+addCorner(InputContainer, 1, 0)
+addStroke(InputContainer, COLORS.InputStroke, 1, 0.45)
+local ChatInput = Instance.new("TextBox")
+ChatInput.Size = UDim2.new(1, -60, 1, 0)
+ChatInput.Position = UDim2.new(0, 18, 0, 0)
+ChatInput.BackgroundTransparency = 1
+ChatInput.Font = Enum.Font.Gotham
+ChatInput.PlaceholderText = "To chat click here or press / key"
+ChatInput.PlaceholderColor3 = COLORS.Placeholder
+ChatInput.Text = ""
+ChatInput.TextColor3 = COLORS.NormalText
+ChatInput.TextSize = 15
+ChatInput.TextXAlignment = Enum.TextXAlignment.Left
+ChatInput.ClearTextOnFocus = false
+ChatInput.ZIndex = 4
+ChatInput.Parent = InputContainer
+local SendBtn = Instance.new("TextButton")
+SendBtn.Size = UDim2.new(0, 34, 0, 34)
+SendBtn.Position = UDim2.new(1, -44, 0.5, -17)
+SendBtn.BackgroundTransparency = 1
+SendBtn.Text = ""
+SendBtn.AutoButtonColor = false
+SendBtn.ZIndex = 5
+SendBtn.Parent = InputContainer
+createPaperPlaneIcon(SendBtn)
+ReplyActionBtn.MouseButton1Click:Connect(function()
+	if ActiveMsgTarget then
+		ActiveReply = ActiveMsgTarget
+		ActionInfo.Text = "رد على " .. ActiveReply.Name .. ": " .. ActiveReply.Text
+		ReplyActionBtn.Visible, CopyActionBtn.Visible = false, false
+		ChatInput:CaptureFocus()
+	end
+end)
+CopyActionBtn.MouseButton1Click:Connect(function()
+	if ActiveMsgTarget then
+		local copied = false
+		pcall(function()
+			if typeof(setclipboard) == "function" then
+				setclipboard(ActiveMsgTarget.Text)
+				copied = true
+			end
+		end)
+		showAlert(copied and "تم النسخ!" or "النسخ غير مدعوم هنا", copied and COLORS.Success or COLORS.Warning)
+		ActionBar.Visible, ActiveMsgTarget = false, nil
+	end
+end)
+CloseActionBtn.MouseButton1Click:Connect(function()
+	ActionBar.Visible, ActiveReply, ActiveMsgTarget = false, nil, nil
+end)
+
+--// Commands
+local function clearActiveChat()
+	local target = (Settings.ActiveTab == "Here") and HereScroll or GlobalScroll
+	for _, ch in ipairs(target:GetChildren()) do
+		if ch:IsA("TextButton") then
+			ch:Destroy()
+		end
+	end
+end
+local function runChatCommand(rawMsg)
+	local cmd = rawMsg:lower():match("^/(%S+)")
+	if not cmd then return false end
+	if cmd == "clear" or cmd == "cls" then
+		clearActiveChat()
+		addBotMessage("تم مسح الشات.")
+		return true
+	elseif cmd == "sit" then
+		pcall(function()
+			local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+			if hum then hum.Sit = true end
+		end)
+		addBotMessage("جلست شخصيتك.")
+		return true
+	elseif cmd == "players" then
+		addBotMessage("عدد اللاعبين بالسيرفر: " .. tostring(#Players:GetPlayers()))
+		return true
+	elseif cmd == "help" then
+		addBotMessage("الأوامر: /clear مسح | /sit جلوس | /players العدد | /help مساعدة")
+		return true
+	end
+	return false
+end
+
+--// ==========================================
+--// FLOATING TOPBAR SQUIRCLE BUTTONS (OUTSIDE CHAT!)
+--// ==========================================
+local TopButtonsBar = Instance.new("Frame")
+TopButtonsBar.Size = UDim2.new(0, 0, 0, 42)
+TopButtonsBar.AutomaticSize = Enum.AutomaticSize.X
+TopButtonsBar.AnchorPoint = Vector2.new(0.5, 0)
+TopButtonsBar.Position = UDim2.new(0.5, 16, 0, 8)
+TopButtonsBar.BackgroundTransparency = 1
+TopButtonsBar.ZIndex = 10
+TopButtonsBar.Parent = TopBarGui
+local tbLayout = Instance.new("UIListLayout")
+tbLayout.FillDirection = Enum.FillDirection.Horizontal
+tbLayout.SortOrder = Enum.SortOrder.LayoutOrder
+tbLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+tbLayout.Padding = UDim.new(0, 6)
+tbLayout.Parent = TopButtonsBar
+local function createSquircleBtn(order, bgColor, textLabel, isVipLocked)
+	local btn = Instance.new("TextButton")
+	btn.LayoutOrder = order
+	btn.Size = UDim2.new(0, 40, 0, 38)
+	btn.BackgroundColor3 = bgColor
+	btn.BackgroundTransparency = 0.08
+	btn.BorderSizePixel = 0
+	btn.AutoButtonColor = true
+	btn.Text = textLabel or ""
+	btn.Font = Enum.Font.GothamBlack
+	btn.TextColor3 = COLORS.TabActive
+	btn.TextSize = 11
+	btn.ZIndex = 11
+	btn.Parent = TopButtonsBar
+	addCorner(btn, 0, 12)
+	addStroke(btn, isVipLocked and COLORS.Gold or Color3.new(1, 1, 1), 1.4, isVipLocked and 0.15 or 0.3)
+	return btn
+end
+
+--// ==========================================
+--// 1. MSQ (VIP ONLY)
+--// ==========================================
+local MsqBtn = createSquircleBtn(1, Color3.fromRGB(26, 118, 102), "MSQ", true)
+MsqBtn.MouseButton1Click:Connect(function()
+	if not isVIP then
+		showAlert("MSQ خاص بالـ VIP فقط", COLORS.Gold)
+		return
+	end
+	openModal("msq", "MSQ • مشغل الصوت (VIP)", 200, function()
+		local idBox = Instance.new("TextBox")
+		idBox.Size = UDim2.new(1, 0, 0, 36)
+		idBox.BackgroundColor3 = COLORS.CardBg
+		idBox.Font = Enum.Font.Gotham
+		idBox.PlaceholderText = "اكتب ID الصوت هنا (أرقام فقط)..."
+		idBox.PlaceholderColor3 = COLORS.Placeholder
+		idBox.Text = ""
+		idBox.TextColor3 = COLORS.NormalText
+		idBox.TextSize = 13
+		idBox.ZIndex = 42
+		idBox.Parent = ModalBody
+		addCorner(idBox, 0, 8)
+		local playBtn = Instance.new("TextButton")
+		playBtn.Size = UDim2.new(1, 0, 0, 38)
+		playBtn.Position = UDim2.new(0, 0, 0, 48)
+		playBtn.BackgroundColor3 = Color3.fromRGB(26, 118, 102)
+		playBtn.Font = Enum.Font.GothamBold
+		playBtn.Text = "تشغيل الصوت"
+		playBtn.TextColor3 = Color3.new(1, 1, 1)
+		playBtn.TextSize = 13
+		playBtn.ZIndex = 42
+		playBtn.Parent = ModalBody
+		addCorner(playBtn, 0, 8)
+		playBtn.MouseButton1Click:Connect(function()
+			local sid = idBox.Text:match("%d+")
+			if not sid then showAlert("اكتب رقم ID صحيح", COLORS.Danger) return end
+			if ActiveMusicSound then ActiveMusicSound:Destroy() ActiveMusicSound = nil end
+			local snd = Instance.new("Sound")
+			snd.SoundId = "rbxassetid://" .. sid
+			snd.Volume = 0.7
+			snd.Looped = true
+			snd.Parent = SoundService
+			snd:Play()
+			ActiveMusicSound = snd
+			showAlert("تم تشغيل الصوت: " .. sid, COLORS.Success)
+		end)
+		local stopBtn = Instance.new("TextButton")
+		stopBtn.Size = UDim2.new(1, 0, 0, 36)
+		stopBtn.Position = UDim2.new(0, 0, 0, 94)
+		stopBtn.BackgroundColor3 = COLORS.Danger
+		stopBtn.Font = Enum.Font.GothamBold
+		stopBtn.Text = "إيقاف الصوت"
+		stopBtn.TextColor3 = Color3.new(1, 1, 1)
+		stopBtn.TextSize = 13
+		stopBtn.ZIndex = 42
+		stopBtn.Parent = ModalBody
+		addCorner(stopBtn, 0, 8)
+		stopBtn.MouseButton1Click:Connect(function()
+			if ActiveMusicSound then
+				ActiveMusicSound:Destroy()
+				ActiveMusicSound = nil
+				showAlert("تم إيقاف الصوت", COLORS.Warning)
+			end
+		end)
+	end)
+end)
+
+--// ==========================================
+--// 2. CMR (VIP ONLY)
+--// ==========================================
+local CmrBtn = createSquircleBtn(2, Color3.fromRGB(158, 52, 82), "CMR", true)
+CmrBtn.MouseButton1Click:Connect(function()
+	if not isVIP then
+		showAlert("CMR خاص بالـ VIP فقط", COLORS.Gold)
+		return
+	end
+	openModal("cmr", "CMR • مراقبة اللاعبين (VIP)", 310, function()
+		local resetBtn = Instance.new("TextButton")
+		resetBtn.Size = UDim2.new(1, 0, 0, 34)
+		resetBtn.BackgroundColor3 = Color3.fromRGB(158, 52, 82)
+		resetBtn.Font = Enum.Font.GothamBold
+		resetBtn.Text = "رجوع لكاميرتي"
+		resetBtn.TextColor3 = Color3.new(1, 1, 1)
+		resetBtn.TextSize = 13
+		resetBtn.ZIndex = 42
+		resetBtn.Parent = ModalBody
+		addCorner(resetBtn, 0, 8)
+		resetBtn.MouseButton1Click:Connect(function()
+			SpectatingPlayer = nil
+			local cam = workspace.CurrentCamera
+			local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+			if cam and hum then cam.CameraSubject = hum end
+			showAlert("رجعت لكاميرتك", COLORS.Success)
+		end)
+		local list = makeScrollList(42, -44)
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= LocalPlayer then
+				local b = Instance.new("TextButton")
+				b.Size = UDim2.new(1, -4, 0, 36)
+				b.BackgroundColor3 = (SpectatingPlayer == plr) and COLORS.CardSelected or COLORS.CardBg
+				b.Font = Enum.Font.GothamBold
+				b.Text = "  " .. plr.DisplayName .. " (@" .. plr.Name .. ")"
+				b.TextColor3 = COLORS.NormalText
+				b.TextSize = 12
+				b.TextXAlignment = Enum.TextXAlignment.Left
+				b.ZIndex = 43
+				b.Parent = list
+				addCorner(b, 0, 8)
+				b.MouseButton1Click:Connect(function()
+					local cam = workspace.CurrentCamera
+					local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+					if cam and hum then
+						SpectatingPlayer = plr
+						cam.CameraSubject = hum
+						showAlert("مشاهدة: " .. plr.DisplayName, COLORS.Accent)
+					else
+						showAlert("اللاعب غير جاهز", COLORS.Warning)
+					end
+				end)
+			end
+		end
+	end)
+end)
+
+--// ==========================================
+--// 3. DM (الرسائل — المحادثات | السيرفر | أونلاين)
+--// ==========================================
+local DmBtn = createSquircleBtn(3, Color3.fromRGB(16, 116, 136), "DM", false)
+local function getDMCandidates(tabName)
+	if tabName == "online" then
+		-- لاعبين متصلين بالسكربت (من أي سيرفر)
+		local out = {}
+		for uid, info in pairs(RemoteOnlineUsers) do
+			if uid ~= LocalPlayer.UserId and (tick() - info.LastSeen) < 60 then
+				table.insert(out, { Name = info.Name or "Player", DisplayName = info.DisplayName or info.Name or "Player", UserId = uid })
+			end
+		end
+		return out
+	end
+	return Players:GetPlayers()
+end
+local function openDMModal(defaultTab, activeChatPlayer)
+	activeModalName = nil
+	openModal("dm", "الرسائل", 380, function()
+		local dmTab = defaultTab or "online"
+		local tabRow = Instance.new("Frame")
+		tabRow.Size = UDim2.new(1, 0, 0, 32)
+		tabRow.BackgroundTransparency = 1
+		tabRow.ZIndex = 42
+		tabRow.Parent = ModalBody
+		local tConv = Instance.new("TextButton")
+		tConv.Size = UDim2.new(0.32, 0, 1, 0)
+		tConv.BackgroundColor3 = (dmTab == "conv") and COLORS.Gold or COLORS.CardBg
+		tConv.Font = Enum.Font.GothamBold
+		tConv.Text = "المحادثات"
+		tConv.TextColor3 = (dmTab == "conv") and COLORS.GoldText or COLORS.NormalText
+		tConv.TextSize = 12
+		tConv.ZIndex = 43
+		tConv.Parent = tabRow
+		addCorner(tConv, 0, 8)
+		local tSrv = Instance.new("TextButton")
+		tSrv.Size = UDim2.new(0.32, 0, 1, 0)
+		tSrv.Position = UDim2.new(0.34, 0, 0, 0)
+		tSrv.BackgroundColor3 = (dmTab == "server") and COLORS.Gold or COLORS.CardBg
+		tSrv.Font = Enum.Font.GothamBold
+		tSrv.Text = "السيرفر"
+		tSrv.TextColor3 = (dmTab == "server") and COLORS.GoldText or COLORS.NormalText
+		tSrv.TextSize = 12
+		tSrv.ZIndex = 43
+		tSrv.Parent = tabRow
+		addCorner(tSrv, 0, 8)
+		local tOn = Instance.new("TextButton")
+		tOn.Size = UDim2.new(0.32, 0, 1, 0)
+		tOn.Position = UDim2.new(0.68, 0, 0, 0)
+		tOn.BackgroundColor3 = (dmTab == "online") and COLORS.Gold or COLORS.CardBg
+		tOn.Font = Enum.Font.GothamBold
+		tOn.Text = "أونلاين"
+		tOn.TextColor3 = (dmTab == "online") and COLORS.GoldText or COLORS.NormalText
+		tOn.TextSize = 12
+		tOn.ZIndex = 43
+		tOn.Parent = tabRow
+		addCorner(tOn, 0, 8)
+		tConv.MouseButton1Click:Connect(function() openDMModal("conv") end)
+		tSrv.MouseButton1Click:Connect(function() openDMModal("server") end)
+		tOn.MouseButton1Click:Connect(function() openDMModal("online") end)
+		if activeChatPlayer then
+			local key = activeChatPlayer.Name
+			if not DMConversations[key] then
+				DMConversations[key] = { DisplayName = activeChatPlayer.DisplayName, UserId = activeChatPlayer.UserId, Messages = {} }
+			end
+			local header = Instance.new("TextLabel")
+			header.Size = UDim2.new(1, 0, 0, 24)
+			header.Position = UDim2.new(0, 0, 0, 40)
+			header.BackgroundTransparency = 1
+			header.Font = Enum.Font.GothamBold
+			header.Text = "محادثة مع: " .. activeChatPlayer.DisplayName
+			header.TextColor3 = COLORS.Gold
+			header.TextSize = 13
+			header.TextXAlignment = Enum.TextXAlignment.Left
+			header.ZIndex = 42
+			header.Parent = ModalBody
+			local chatList = makeScrollList(68, -114)
+			local function renderDMs()
+				for _, ch in ipairs(chatList:GetChildren()) do
+					if ch:IsA("TextLabel") then ch:Destroy() end
+				end
+				for _, m in ipairs(DMConversations[key].Messages) do
+					local l = Instance.new("TextLabel")
+					l.Size = UDim2.new(1, -6, 0, 0)
+					l.AutomaticSize = Enum.AutomaticSize.Y
+					l.BackgroundColor3 = COLORS.CardBg
+					l.Font = Enum.Font.GothamMedium
+					l.Text = "  " .. m.From .. ": " .. m.Text
+					l.TextColor3 = COLORS.NormalText
+					l.TextSize = 12
+					l.TextWrapped = true
+					l.TextXAlignment = Enum.TextXAlignment.Left
+					l.ZIndex = 43
+					l.Parent = chatList
+					addCorner(l, 0, 6)
+				end
+			end
+			renderDMs()
+			local dmBox = Instance.new("TextBox")
+			dmBox.Size = UDim2.new(1, -72, 0, 34)
+			dmBox.Position = UDim2.new(0, 0, 1, -36)
+			dmBox.BackgroundColor3 = COLORS.CardBg
+			dmBox.Font = Enum.Font.Gotham
+			dmBox.PlaceholderText = "اكتب رسالة خاصة..."
+			dmBox.PlaceholderColor3 = COLORS.Placeholder
+			dmBox.Text = ""
+			dmBox.TextColor3 = COLORS.NormalText
+			dmBox.TextSize = 12
+			dmBox.ZIndex = 42
+			dmBox.Parent = ModalBody
+			addCorner(dmBox, 0, 8)
+			local dmSend = Instance.new("TextButton")
+			dmSend.Size = UDim2.new(0, 64, 0, 34)
+			dmSend.Position = UDim2.new(1, -64, 1, -36)
+			dmSend.BackgroundColor3 = COLORS.Gold
+			dmSend.Font = Enum.Font.GothamBold
+			dmSend.Text = "إرسال"
+			dmSend.TextColor3 = COLORS.GoldText
+			dmSend.TextSize = 12
+			dmSend.ZIndex = 42
+			dmSend.Parent = ModalBody
+			addCorner(dmSend, 0, 8)
+			dmSend.MouseButton1Click:Connect(function()
+				local txt = dmBox.Text
+				if not txt:match("^%s*$") then
+					table.insert(DMConversations[key].Messages, { From = LocalPlayer.DisplayName, Text = txt })
+					cloudPublish({ t = "dm", to = key, msg = txt })
+					dmBox.Text = ""
+					renderDMs()
+				end
+			end)
+			return
+		end
+		local searchBox = Instance.new("TextBox")
+		searchBox.Size = UDim2.new(1, 0, 0, 32)
+		searchBox.Position = UDim2.new(0, 0, 0, 40)
+		searchBox.BackgroundColor3 = COLORS.InputBg
+		searchBox.Font = Enum.Font.Gotham
+		searchBox.PlaceholderText = "ابحث عن لاعب"
+		searchBox.PlaceholderColor3 = COLORS.Placeholder
+		searchBox.Text = ""
+		searchBox.TextColor3 = COLORS.NormalText
+		searchBox.TextSize = 12
+		searchBox.ZIndex = 42
+		searchBox.Parent = ModalBody
+		addCorner(searchBox, 0, 8)
+		addStroke(searchBox, COLORS.InputStroke, 1, 0.55)
+		local list = makeScrollList(80, -82)
+		local function renderList(filter)
+			for _, ch in ipairs(list:GetChildren()) do
+				if ch:IsA("GuiObject") then ch:Destroy() end
+			end
+			filter = tostring(filter or ""):lower()
+			local count = 0
+			if dmTab == "conv" then
+				for uName, info in pairs(DMConversations) do
+					if filter == "" or uName:lower():find(filter, 1, true) or info.DisplayName:lower():find(filter, 1, true) then
+						count += 1
+						local card = Instance.new("TextButton")
+						card.Size = UDim2.new(1, -4, 0, 48)
+						card.BackgroundColor3 = COLORS.CardBg
+						card.Text = ""
+						card.ZIndex = 43
+						card.Parent = list
+						addCorner(card, 0, 8)
+						local av = Instance.new("ImageLabel")
+						av.Size = UDim2.new(0, 34, 0, 34)
+						av.Position = UDim2.new(0, 8, 0.5, -17)
+						av.BackgroundColor3 = COLORS.InputBg
+						av.Image = getAvatarUrl(info.UserId)
+						av.ZIndex = 44
+						av.Parent = card
+						addCorner(av, 1, 0)
+						local nLbl = Instance.new("TextLabel")
+						nLbl.Size = UDim2.new(1, -56, 0, 20)
+						nLbl.Position = UDim2.new(0, 50, 0, 6)
+						nLbl.BackgroundTransparency = 1
+						nLbl.Font = Enum.Font.GothamBold
+						nLbl.Text = info.DisplayName
+						nLbl.TextColor3 = COLORS.NormalText
+						nLbl.TextSize = 13
+						nLbl.TextXAlignment = Enum.TextXAlignment.Left
+						nLbl.ZIndex = 44
+						nLbl.Parent = card
+						local sLbl = Instance.new("TextLabel")
+						sLbl.Size = UDim2.new(1, -56, 0, 16)
+						sLbl.Position = UDim2.new(0, 50, 0, 25)
+						sLbl.BackgroundTransparency = 1
+						sLbl.Font = Enum.Font.Gotham
+						sLbl.Text = "@" .. uName .. " • " .. tostring(#info.Messages) .. " رسالة"
+						sLbl.TextColor3 = COLORS.MutedText
+						sLbl.TextSize = 11
+						sLbl.TextXAlignment = Enum.TextXAlignment.Left
+						sLbl.ZIndex = 44
+						sLbl.Parent = card
+						card.MouseButton1Click:Connect(function()
+							openDMModal("conv", { Name = uName, DisplayName = info.DisplayName, UserId = info.UserId })
+						end)
+					end
+				end
+				if count == 0 then
+					local empty = Instance.new("TextLabel")
+					empty.Size = UDim2.new(1, 0, 0, 36)
+					empty.BackgroundTransparency = 1
+					empty.Font = Enum.Font.Gotham
+					empty.Text = "ماكو محادثات خاصة بعد. افتح تبويب السيرفر واضغط على أي لاعب."
+					empty.TextColor3 = COLORS.MutedText
+					empty.TextSize = 12
+					empty.TextWrapped = true
+					empty.ZIndex = 43
+					empty.Parent = list
+				end
+			else
+				for _, plr in ipairs(getDMCandidates(dmTab)) do
+					if plr ~= LocalPlayer and (filter == "" or plr.Name:lower():find(filter, 1, true) or plr.DisplayName:lower():find(filter, 1, true)) then
+						count += 1
+						local card = Instance.new("TextButton")
+						card.Size = UDim2.new(1, -4, 0, 48)
+						card.BackgroundColor3 = COLORS.CardBg
+						card.Text = ""
+						card.ZIndex = 43
+						card.Parent = list
+						addCorner(card, 0, 8)
+						local av = Instance.new("ImageLabel")
+						av.Size = UDim2.new(0, 34, 0, 34)
+						av.Position = UDim2.new(0, 8, 0.5, -17)
+						av.BackgroundColor3 = COLORS.InputBg
+						av.Image = getAvatarUrl(plr.UserId)
+						av.ZIndex = 44
+						av.Parent = card
+						addCorner(av, 1, 0)
+						local nLbl = Instance.new("TextLabel")
+						nLbl.Size = UDim2.new(1, -56, 0, 20)
+						nLbl.Position = UDim2.new(0, 50, 0, 6)
+						nLbl.BackgroundTransparency = 1
+						nLbl.Font = Enum.Font.GothamBold
+						nLbl.Text = plr.DisplayName
+						nLbl.TextColor3 = COLORS.NormalText
+						nLbl.TextSize = 13
+						nLbl.TextXAlignment = Enum.TextXAlignment.Left
+						nLbl.ZIndex = 44
+						nLbl.Parent = card
+						local sLbl = Instance.new("TextLabel")
+						sLbl.Size = UDim2.new(1, -56, 0, 16)
+						sLbl.Position = UDim2.new(0, 50, 0, 25)
+						sLbl.BackgroundTransparency = 1
+						sLbl.Font = Enum.Font.Gotham
+						sLbl.Text = "@" .. plr.Name .. " • " .. (dmTab == "server" and "بسيرفرك" or "متصل بالسكربت")
+						sLbl.TextColor3 = COLORS.MutedText
+						sLbl.TextSize = 11
+						sLbl.TextXAlignment = Enum.TextXAlignment.Left
+						sLbl.ZIndex = 44
+						sLbl.Parent = card
+						card.MouseButton1Click:Connect(function()
+							openDMModal("conv", plr)
+						end)
+					end
+				end
+				if count == 0 then
+					local empty = Instance.new("TextLabel")
+					empty.Size = UDim2.new(1, 0, 0, 36)
+					empty.BackgroundTransparency = 1
+					empty.Font = Enum.Font.Gotham
+					empty.Text = (dmTab == "online") and "ماكو أحد ثاني متصل بالسكربت هسه." or "ماكو لاعبين ثانيين بسيرفرك هسه."
+					empty.TextColor3 = COLORS.MutedText
+					empty.TextSize = 12
+					empty.ZIndex = 43
+					empty.Parent = list
+				end
+			end
+		end
+		renderList("")
+		searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+			renderList(searchBox.Text)
+		end)
+	end)
+end
+DmBtn.MouseButton1Click:Connect(function() openDMModal("online") end)
+
+--// ==========================================
+--// 4. GRP (المجموعات — مجموعاتي | استكشاف | + إنشاء)
+--// ==========================================
+local GrpBtn = createSquircleBtn(4, Color3.fromRGB(75, 70, 142), "GRP", false)
+local function openGroupsModal(defaultTab)
+	activeModalName = nil
+	openModal("grp", "المجموعات", 390, function()
+		local gTab = defaultTab or "discover"
+		local tabRow = Instance.new("Frame")
+		tabRow.Size = UDim2.new(1, 0, 0, 32)
+		tabRow.BackgroundTransparency = 1
+		tabRow.ZIndex = 42
+		tabRow.Parent = ModalBody
+		local tMine = Instance.new("TextButton")
+		tMine.Size = UDim2.new(0.32, 0, 1, 0)
+		tMine.BackgroundColor3 = (gTab == "mine") and COLORS.Gold or COLORS.CardBg
+		tMine.Font = Enum.Font.GothamBold
+		tMine.Text = "مجموعاتي"
+		tMine.TextColor3 = (gTab == "mine") and COLORS.GoldText or COLORS.NormalText
+		tMine.TextSize = 12
+		tMine.ZIndex = 43
+		tMine.Parent = tabRow
+		addCorner(tMine, 0, 8)
+		local tDisc = Instance.new("TextButton")
+		tDisc.Size = UDim2.new(0.32, 0, 1, 0)
+		tDisc.Position = UDim2.new(0.34, 0, 0, 0)
+		tDisc.BackgroundColor3 = (gTab == "discover") and COLORS.Gold or COLORS.CardBg
+		tDisc.Font = Enum.Font.GothamBold
+		tDisc.Text = "استكشاف"
+		tDisc.TextColor3 = (gTab == "discover") and COLORS.GoldText or COLORS.NormalText
+		tDisc.TextSize = 12
+		tDisc.ZIndex = 43
+		tDisc.Parent = tabRow
+		addCorner(tDisc, 0, 8)
+		local tCreate = Instance.new("TextButton")
+		tCreate.Size = UDim2.new(0.32, 0, 1, 0)
+		tCreate.Position = UDim2.new(0.68, 0, 0, 0)
+		tCreate.BackgroundColor3 = (gTab == "create") and COLORS.Gold or COLORS.CardBg
+		tCreate.Font = Enum.Font.GothamBold
+		tCreate.Text = "+ إنشاء"
+		tCreate.TextColor3 = (gTab == "create") and COLORS.GoldText or COLORS.NormalText
+		tCreate.TextSize = 12
+		tCreate.ZIndex = 43
+		tCreate.Parent = tabRow
+		addCorner(tCreate, 0, 8)
+		tMine.MouseButton1Click:Connect(function() openGroupsModal("mine") end)
+		tDisc.MouseButton1Click:Connect(function() openGroupsModal("discover") end)
+		tCreate.MouseButton1Click:Connect(function() openGroupsModal("create") end)
+		if gTab == "create" then
+			local reqApprove = true
+			local isPublic = true
+			local avPrev = Instance.new("ImageLabel")
+			avPrev.Size = UDim2.new(0, 62, 0, 62)
+			avPrev.Position = UDim2.new(0, 0, 0, 44)
+			avPrev.BackgroundColor3 = COLORS.CardBg
+			avPrev.Image = getAvatarUrl(LocalPlayer.UserId)
+			avPrev.ZIndex = 42
+			avPrev.Parent = ModalBody
+			addCorner(avPrev, 1, 0)
+			addStroke(avPrev, COLORS.BorderPurple, 1.4, 0.2)
+			local nameBox = Instance.new("TextBox")
+			nameBox.Size = UDim2.new(1, -72, 0, 30)
+			nameBox.Position = UDim2.new(0, 72, 0, 44)
+			nameBox.BackgroundColor3 = COLORS.CardBg
+			nameBox.Font = Enum.Font.Gotham
+			nameBox.PlaceholderText = "اسم المجموعة"
+			nameBox.PlaceholderColor3 = COLORS.Placeholder
+			nameBox.Text = ""
+			nameBox.TextColor3 = COLORS.NormalText
+			nameBox.TextSize = 12
+			nameBox.ZIndex = 42
+			nameBox.Parent = ModalBody
+			addCorner(nameBox, 0, 8)
+			local imgBox = Instance.new("TextBox")
+			imgBox.Size = UDim2.new(1, -72, 0, 28)
+			imgBox.Position = UDim2.new(0, 72, 0, 78)
+			imgBox.BackgroundColor3 = COLORS.CardBg
+			imgBox.Font = Enum.Font.Gotham
+			imgBox.PlaceholderText = "رقم (ID) صورة المجموعة - اختياري"
+			imgBox.PlaceholderColor3 = COLORS.Placeholder
+			imgBox.Text = ""
+			imgBox.TextColor3 = COLORS.NormalText
+			imgBox.TextSize = 11
+			imgBox.ZIndex = 42
+			imgBox.Parent = ModalBody
+			addCorner(imgBox, 0, 8)
+			imgBox:GetPropertyChangedSignal("Text"):Connect(function()
+				local id = imgBox.Text:match("%d+")
+				avPrev.Image = id and ("rbxassetid://" .. id) or getAvatarUrl(LocalPlayer.UserId)
+			end)
+			local approveBtn = Instance.new("TextButton")
+			approveBtn.Size = UDim2.new(0.49, 0, 0, 34)
+			approveBtn.Position = UDim2.new(0, 0, 0, 126)
+			approveBtn.BackgroundColor3 = COLORS.CardBg
+			approveBtn.Font = Enum.Font.GothamBold
+			approveBtn.Text = "الدخول: يطلب موافقة"
+			approveBtn.TextColor3 = COLORS.NormalText
+			approveBtn.TextSize = 11
+			approveBtn.ZIndex = 42
+			approveBtn.Parent = ModalBody
+			addCorner(approveBtn, 0, 8)
+			approveBtn.MouseButton1Click:Connect(function()
+				reqApprove = not reqApprove
+				approveBtn.Text = reqApprove and "الدخول: يطلب موافقة" or "الدخول: مباشر"
+			end)
+			local visBtn = Instance.new("TextButton")
+			visBtn.Size = UDim2.new(0.49, 0, 0, 34)
+			visBtn.Position = UDim2.new(0.51, 0, 0, 126)
+			visBtn.BackgroundColor3 = COLORS.CardBg
+			visBtn.Font = Enum.Font.GothamBold
+			visBtn.Text = "الظهور: عامة"
+			visBtn.TextColor3 = COLORS.NormalText
+			visBtn.TextSize = 11
+			visBtn.ZIndex = 42
+			visBtn.Parent = ModalBody
+			addCorner(visBtn, 0, 8)
+			visBtn.MouseButton1Click:Connect(function()
+				isPublic = not isPublic
+				visBtn.Text = isPublic and "الظهور: عامة" or "الظهور: خاصة"
+			end)
+			local createBtn = Instance.new("TextButton")
+			createBtn.Size = UDim2.new(1, 0, 0, 38)
+			createBtn.Position = UDim2.new(0, 0, 0, 182)
+			createBtn.BackgroundColor3 = COLORS.Gold
+			createBtn.Font = Enum.Font.GothamBold
+			createBtn.Text = "إنشاء المجموعة"
+			createBtn.TextColor3 = COLORS.GoldText
+			createBtn.TextSize = 13
+			createBtn.ZIndex = 42
+			createBtn.Parent = ModalBody
+			addCorner(createBtn, 0, 9)
+			createBtn.MouseButton1Click:Connect(function()
+				local gName = nameBox.Text
+				if gName:match("^%s*$") then
+					showAlert("اكتب اسم المجموعة أولاً", COLORS.Danger)
+					return
+				end
+				table.insert(GroupsList, 1, {
+					Name = gName,
+					Leader = LocalPlayer.DisplayName,
+					Members = 1,
+					Max = 15,
+					Joined = true,
+					Public = isPublic,
+					RequireApprove = reqApprove,
+					AvatarId = imgBox.Text:match("%d+") or "",
+				})
+				cloudPublish({ t = "grp", name = gName, reqApprove = reqApprove, avatarId = imgBox.Text:match("%d+") or "" })
+				addBotMessage("تم إنشاء مجموعة: " .. gName)
+				openGroupsModal("mine")
+			end)
+			return
+		end
+		local searchBox = Instance.new("TextBox")
+		searchBox.Size = UDim2.new(1, -68, 0, 32)
+		searchBox.Position = UDim2.new(0, 0, 0, 40)
+		searchBox.BackgroundColor3 = COLORS.InputBg
+		searchBox.Font = Enum.Font.Gotham
+		searchBox.PlaceholderText = "ابحث باسم المجموعة"
+		searchBox.PlaceholderColor3 = COLORS.Placeholder
+		searchBox.Text = ""
+		searchBox.TextColor3 = COLORS.NormalText
+		searchBox.TextSize = 12
+		searchBox.ZIndex = 42
+		searchBox.Parent = ModalBody
+		addCorner(searchBox, 0, 8)
+		addStroke(searchBox, COLORS.InputStroke, 1, 0.55)
+		local refBtn = Instance.new("TextButton")
+		refBtn.Size = UDim2.new(0, 60, 0, 32)
+		refBtn.Position = UDim2.new(1, -60, 0, 40)
+		refBtn.BackgroundColor3 = COLORS.CardBg
+		refBtn.Font = Enum.Font.GothamBold
+		refBtn.Text = "تحديث"
+		refBtn.TextColor3 = COLORS.NormalText
+		refBtn.TextSize = 12
+		refBtn.ZIndex = 42
+		refBtn.Parent = ModalBody
+		addCorner(refBtn, 0, 8)
+		local list = makeScrollList(80, -82)
+		local function renderGroups(filter)
+			for _, ch in ipairs(list:GetChildren()) do
+				if ch:IsA("GuiObject") then ch:Destroy() end
+			end
+			filter = tostring(filter or ""):lower()
+			for _, g in ipairs(GroupsList) do
+				local show = (gTab == "discover") or g.Joined
+				if show and (filter == "" or g.Name:lower():find(filter, 1, true)) then
+					local card = Instance.new("Frame")
+					card.Size = UDim2.new(1, -4, 0, 54)
+					card.BackgroundColor3 = COLORS.CardBg
+					card.ZIndex = 43
+					card.Parent = list
+					addCorner(card, 0, 9)
+					local av = Instance.new("ImageLabel")
+					av.Size = UDim2.new(0, 38, 0, 38)
+					av.Position = UDim2.new(0, 8, 0.5, -19)
+					av.BackgroundColor3 = COLORS.InputBg
+					av.Image = (g.AvatarId ~= "") and ("rbxassetid://" .. g.AvatarId) or getAvatarUrl(LocalPlayer.UserId)
+					av.ZIndex = 44
+					av.Parent = card
+					addCorner(av, 1, 0)
+					local gNameLbl = Instance.new("TextLabel")
+					gNameLbl.Size = UDim2.new(1, -138, 0, 20)
+					gNameLbl.Position = UDim2.new(0, 54, 0, 8)
+					gNameLbl.BackgroundTransparency = 1
+					gNameLbl.Font = Enum.Font.GothamBold
+					gNameLbl.Text = g.Name
+					gNameLbl.TextColor3 = COLORS.NormalText
+					gNameLbl.TextSize = 13
+					gNameLbl.TextXAlignment = Enum.TextXAlignment.Left
+					gNameLbl.ZIndex = 44
+					gNameLbl.Parent = card
+					local subLbl = Instance.new("TextLabel")
+					subLbl.Size = UDim2.new(1, -138, 0, 16)
+					subLbl.Position = UDim2.new(0, 54, 0, 29)
+					subLbl.BackgroundTransparency = 1
+					subLbl.Font = Enum.Font.Gotham
+					subLbl.Text = g.Members .. "/" .. g.Max .. " عضو • القائد: " .. g.Leader
+					subLbl.TextColor3 = COLORS.MutedText
+					subLbl.TextSize = 11
+					subLbl.TextXAlignment = Enum.TextXAlignment.Left
+					subLbl.ZIndex = 44
+					subLbl.Parent = card
+					local actBtn = Instance.new("TextButton")
+					actBtn.Size = UDim2.new(0, 72, 0, 30)
+					actBtn.Position = UDim2.new(1, -80, 0.5, -15)
+					actBtn.BackgroundColor3 = COLORS.Gold
+					actBtn.Font = Enum.Font.GothamBold
+					actBtn.Text = g.Joined and "دخول" or "انضمام"
+					actBtn.TextColor3 = COLORS.GoldText
+					actBtn.TextSize = 12
+					actBtn.ZIndex = 44
+					actBtn.Parent = card
+					addCorner(actBtn, 0, 7)
+					actBtn.MouseButton1Click:Connect(function()
+						if not g.Joined then
+							g.Joined = true
+							g.Members = math.min(g.Max, g.Members + 1)
+							actBtn.Text = "دخول"
+							addBotMessage("انضممت إلى مجموعة: " .. g.Name)
+						else
+							closeModal()
+							setTab("Global")
+							addBotMessage("دخلت مجموعة: " .. g.Name, GlobalScroll)
+						end
+					end)
+				end
+			end
+		end
+		renderGroups("")
+		searchBox:GetPropertyChangedSignal("Text"):Connect(function() renderGroups(searchBox.Text) end)
+		refBtn.MouseButton1Click:Connect(function() renderGroups(searchBox.Text) end)
+	end)
+end
+GrpBtn.MouseButton1Click:Connect(function() openGroupsModal("discover") end)
+
+--// ==========================================
+--// 5. Profile (بروفايلي)
+--// ==========================================
+local ProfileBtn = createSquircleBtn(5, Color3.fromRGB(66, 96, 147), "", false)
+createProfileIcon(ProfileBtn, false)
+ProfileBtn.MouseButton1Click:Connect(function()
+	openModal("profile", "بروفايلي", 310, function()
+		local avPrev = Instance.new("ImageLabel")
+		avPrev.Size = UDim2.new(0, 68, 0, 68)
+		avPrev.Position = UDim2.new(0, 0, 0, 4)
+		avPrev.BackgroundColor3 = COLORS.CardBg
+		avPrev.Image = (Settings.CustomAvatarId ~= "") and ("rbxassetid://" .. Settings.CustomAvatarId) or getAvatarUrl(LocalPlayer.UserId)
+		avPrev.ZIndex = 42
+		avPrev.Parent = ModalBody
+		addCorner(avPrev, 1, 0)
+		addStroke(avPrev, COLORS.BorderPurple, 1.5, 0.2)
+		local desc = Instance.new("TextLabel")
+		desc.Size = UDim2.new(1, -78, 0, 64)
+		desc.Position = UDim2.new(0, 78, 0, 6)
+		desc.BackgroundTransparency = 1
+		desc.Font = Enum.Font.Gotham
+		desc.Text = "اكتب ID صورة من روبلوكس (أرقام فقط)، أو اتركه فاضي لتظهر صورة حسابك."
+		desc.TextColor3 = COLORS.MutedText
+		desc.TextSize = 11
+		desc.TextWrapped = true
+		desc.TextXAlignment = Enum.TextXAlignment.Left
+		desc.ZIndex = 42
+		desc.Parent = ModalBody
+		local idBox = Instance.new("TextBox")
+		idBox.Size = UDim2.new(1, 0, 0, 32)
+		idBox.Position = UDim2.new(0, 0, 0, 82)
+		idBox.BackgroundColor3 = COLORS.CardBg
+		idBox.Font = Enum.Font.Gotham
+		idBox.PlaceholderText = "ID الصورة (مثال: 1234567890)"
+		idBox.PlaceholderColor3 = COLORS.Placeholder
+		idBox.Text = Settings.CustomAvatarId
+		idBox.TextColor3 = COLORS.NormalText
+		idBox.TextSize = 12
+		idBox.ZIndex = 42
+		idBox.Parent = ModalBody
+		addCorner(idBox, 0, 8)
+		local prevBtn = Instance.new("TextButton")
+		prevBtn.Size = UDim2.new(0.49, 0, 0, 30)
+		prevBtn.Position = UDim2.new(0, 0, 0, 120)
+		prevBtn.BackgroundColor3 = COLORS.CardBg
+		prevBtn.Font = Enum.Font.GothamBold
+		prevBtn.Text = "معاينة"
+		prevBtn.TextColor3 = COLORS.NormalText
+		prevBtn.TextSize = 12
+		prevBtn.ZIndex = 42
+		prevBtn.Parent = ModalBody
+		addCorner(prevBtn, 0, 7)
+		prevBtn.MouseButton1Click:Connect(function()
+			local id = idBox.Text:match("%d+")
+			avPrev.Image = id and ("rbxassetid://" .. id) or getAvatarUrl(LocalPlayer.UserId)
+		end)
+		local mineBtn = Instance.new("TextButton")
+		mineBtn.Size = UDim2.new(0.49, 0, 0, 30)
+		mineBtn.Position = UDim2.new(0.51, 0, 0, 120)
+		mineBtn.BackgroundColor3 = COLORS.CardBg
+		mineBtn.Font = Enum.Font.GothamBold
+		mineBtn.Text = "صورة حسابي"
+		mineBtn.TextColor3 = COLORS.NormalText
+		mineBtn.TextSize = 12
+		mineBtn.ZIndex = 42
+		mineBtn.Parent = ModalBody
+		addCorner(mineBtn, 0, 7)
+		mineBtn.MouseButton1Click:Connect(function()
+			idBox.Text = ""
+			avPrev.Image = getAvatarUrl(LocalPlayer.UserId)
+		end)
+		local bioBox = Instance.new("TextBox")
+		bioBox.Size = UDim2.new(1, 0, 0, 56)
+		bioBox.Position = UDim2.new(0, 0, 0, 158)
+		bioBox.BackgroundColor3 = COLORS.CardBg
+		bioBox.Font = Enum.Font.Gotham
+		bioBox.PlaceholderText = "نبذة قصيرة عنك (80 حرف)"
+		bioBox.PlaceholderColor3 = COLORS.Placeholder
+		bioBox.Text = Settings.Bio
+		bioBox.TextColor3 = COLORS.NormalText
+		bioBox.TextSize = 12
+		bioBox.TextWrapped = true
+		bioBox.ClearTextOnFocus = false
+		bioBox.ZIndex = 42
+		bioBox.Parent = ModalBody
+		addCorner(bioBox, 0, 8)
+		local saveBtn = Instance.new("TextButton")
+		saveBtn.Size = UDim2.new(1, 0, 0, 34)
+		saveBtn.Position = UDim2.new(0, 0, 0, 222)
+		saveBtn.BackgroundColor3 = Color3.fromRGB(242, 242, 246)
+		saveBtn.Font = Enum.Font.GothamBold
+		saveBtn.Text = "حفظ"
+		saveBtn.TextColor3 = Color3.fromRGB(20, 22, 28)
+		saveBtn.TextSize = 13
+		saveBtn.ZIndex = 42
+		saveBtn.Parent = ModalBody
+		addCorner(saveBtn, 0, 8)
+		saveBtn.MouseButton1Click:Connect(function()
+			Settings.CustomAvatarId = idBox.Text:match("%d+") or ""
+			Settings.Bio = bioBox.Text:sub(1, 80)
+			showAlert("تم حفظ بروفايلك", COLORS.Success)
+			closeModal()
+		end)
+	end)
+end)
+
+--// ==========================================
+--// 6. Palette (ستايل اسمك وكتابتك — ألوان + ستايلات 1..19)
+--// ==========================================
+local PaletteBtn = createSquircleBtn(6, Color3.fromRGB(125, 61, 102), "", false)
+createPaletteIcon(PaletteBtn)
+PaletteBtn.MouseButton1Click:Connect(function()
+	openModal("palette", "ستايل اسمك وكتابتك", isOwner and 468 or 416, function()
+		local tempColor = Settings.NameColor
+		local tempStyle = Settings.TextStyleIndex
+		local tempBadge = Settings.DevBadge
+		local preview = Instance.new("TextLabel")
+		preview.Size = UDim2.new(1, 0, 0, 40)
+		preview.BackgroundColor3 = COLORS.CardBg
+		preview.Font = Enum.Font.GothamBold
+		preview.TextSize = 14
+		preview.ZIndex = 42
+		preview.Parent = ModalBody
+		addCorner(preview, 0, 8)
+		local function refreshPreview()
+			local st = TEXT_STYLES[tempStyle] or TEXT_STYLES[0]
+			local bInfo = getDevBadgeById(tempBadge)
+			local bPrefix = (isOwner and bInfo.Icon ~= "") and (bInfo.Icon .. " ") or ""
+			preview.Text = bPrefix .. LocalPlayer.DisplayName .. ": " .. st.Wrap("جذي راح تظهر رسالتك")
+			preview.TextColor3 = tempColor
+		end
+		refreshPreview()
+		local colorTitle = Instance.new("TextLabel")
+		colorTitle.Size = UDim2.new(1, 0, 0, 18)
+		colorTitle.Position = UDim2.new(0, 0, 0, 48)
+		colorTitle.BackgroundTransparency = 1
+		colorTitle.Font = Enum.Font.GothamBold
+		colorTitle.Text = "لون الاسم"
+		colorTitle.TextColor3 = COLORS.MutedText
+		colorTitle.TextSize = 12
+		colorTitle.TextXAlignment = Enum.TextXAlignment.Left
+		colorTitle.ZIndex = 42
+		colorTitle.Parent = ModalBody
+		local cGrid = Instance.new("Frame")
+		cGrid.Size = UDim2.new(1, 0, 0, 84)
+		cGrid.Position = UDim2.new(0, 0, 0, 68)
+		cGrid.BackgroundTransparency = 1
+		cGrid.ZIndex = 42
+		cGrid.Parent = ModalBody
+		local cg = Instance.new("UIGridLayout")
+		cg.CellSize = UDim2.new(0, 32, 0, 24)
+		cg.CellPadding = UDim2.new(0, 5, 0, 5)
+		cg.Parent = cGrid
+		for _, col in ipairs(COLOR_SWATCHES) do
+			local sw = Instance.new("TextButton")
+			sw.BackgroundColor3 = col
+			sw.Text = ""
+			sw.ZIndex = 43
+			sw.Parent = cGrid
+			addCorner(sw, 0, 6)
+			sw.MouseButton1Click:Connect(function()
+				tempColor = col
+				refreshPreview()
+			end)
+		end
+		local resetSw = Instance.new("TextButton")
+		resetSw.BackgroundColor3 = Color3.fromRGB(70, 74, 86)
+		resetSw.Font = Enum.Font.GothamBold
+		resetSw.Text = "X"
+		resetSw.TextColor3 = Color3.new(1, 1, 1)
+		resetSw.TextSize = 12
+		resetSw.ZIndex = 43
+		resetSw.Parent = cGrid
+		addCorner(resetSw, 0, 6)
+		resetSw.MouseButton1Click:Connect(function()
+			tempColor = COLORS.NormalText
+			refreshPreview()
+		end)
+		local stTitle = Instance.new("TextLabel")
+		stTitle.Size = UDim2.new(1, 0, 0, 18)
+		stTitle.Position = UDim2.new(0, 0, 0, 160)
+		stTitle.BackgroundTransparency = 1
+		stTitle.Font = Enum.Font.GothamBold
+		stTitle.Text = "ستايل الكتابة"
+		stTitle.TextColor3 = COLORS.MutedText
+		stTitle.TextSize = 12
+		stTitle.TextXAlignment = Enum.TextXAlignment.Left
+		stTitle.ZIndex = 42
+		stTitle.Parent = ModalBody
+		local sGrid = Instance.new("Frame")
+		sGrid.Size = UDim2.new(1, 0, 0, 96)
+		sGrid.Position = UDim2.new(0, 0, 0, 180)
+		sGrid.BackgroundTransparency = 1
+		sGrid.ZIndex = 42
+		sGrid.Parent = ModalBody
+		local sg = Instance.new("UIGridLayout")
+		sg.CellSize = UDim2.new(0, 42, 0, 26)
+		sg.CellPadding = UDim2.new(0, 5, 0, 5)
+		sg.Parent = sGrid
+		local styleBtns = {}
+		local function updateStyleHighlight()
+			for idx, b in pairs(styleBtns) do
+				b.BackgroundColor3 = (idx == tempStyle) and Color3.fromRGB(242, 242, 246) or COLORS.CardBg
+				b.TextColor3 = (idx == tempStyle) and Color3.fromRGB(20, 22, 28) or COLORS.NormalText
+			end
+		end
+		for i = 0, 19 do
+			local b = Instance.new("TextButton")
+			b.BackgroundColor3 = COLORS.CardBg
+			b.Font = Enum.Font.GothamBold
+			b.Text = TEXT_STYLES[i].Name
+			b.TextColor3 = COLORS.NormalText
+			b.TextSize = 12
+			b.ZIndex = 43
+			b.Parent = sGrid
+			addCorner(b, 0, 6)
+			styleBtns[i] = b
+			b.MouseButton1Click:Connect(function()
+				tempStyle = i
+				updateStyleHighlight()
+				refreshPreview()
+			end)
+		end
+		updateStyleHighlight()
+		if isOwner then
+			local devLbl = Instance.new("TextLabel")
+			devLbl.Size = UDim2.new(1, 0, 0, 18)
+			devLbl.Position = UDim2.new(0, 0, 0, 282)
+			devLbl.BackgroundTransparency = 1
+			devLbl.Font = Enum.Font.GothamBold
+			devLbl.Text = "حصري للمطورين: اللون الذهبي + أشياء فوك الاسم"
+			devLbl.TextColor3 = DEV_GOLD_COLOR
+			devLbl.TextSize = 11
+			devLbl.TextXAlignment = Enum.TextXAlignment.Left
+			devLbl.ZIndex = 42
+			devLbl.Parent = ModalBody
+			local goldBtn = Instance.new("TextButton")
+			goldBtn.Size = UDim2.new(1, 0, 0, 26)
+			goldBtn.Position = UDim2.new(0, 0, 0, 302)
+			goldBtn.BackgroundColor3 = DEV_GOLD_COLOR
+			goldBtn.Font = Enum.Font.GothamBold
+			goldBtn.Text = "★ اللون الذهبي الحصري للمطورين ★"
+			goldBtn.TextColor3 = Color3.fromRGB(24, 18, 8)
+			goldBtn.TextSize = 12
+			goldBtn.ZIndex = 43
+			goldBtn.Parent = ModalBody
+			addCorner(goldBtn, 0, 7)
+			goldBtn.MouseButton1Click:Connect(function()
+				tempColor = DEV_GOLD_COLOR
+				refreshPreview()
+			end)
+			local bScroll = Instance.new("ScrollingFrame")
+			bScroll.Size = UDim2.new(1, 0, 0, 32)
+			bScroll.Position = UDim2.new(0, 0, 0, 333)
+			bScroll.BackgroundTransparency = 1
+			bScroll.BorderSizePixel = 0
+			bScroll.ScrollBarThickness = 2
+			bScroll.ScrollingDirection = Enum.ScrollingDirection.X
+			bScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+			bScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
+			bScroll.ZIndex = 42
+			bScroll.Parent = ModalBody
+			local bl = Instance.new("UIListLayout")
+			bl.FillDirection = Enum.FillDirection.Horizontal
+			bl.Padding = UDim.new(0, 5)
+			bl.Parent = bScroll
+			local badgeBtns = {}
+			local function hlBadges()
+				for id, bt in pairs(badgeBtns) do
+					bt.BackgroundColor3 = (id == tempBadge) and DEV_GOLD_COLOR or COLORS.CardBg
+					bt.TextColor3 = (id == tempBadge) and Color3.fromRGB(20, 16, 8) or COLORS.NormalText
+				end
+			end
+			for _, bInfo in ipairs(DEV_BADGES) do
+				local bt = Instance.new("TextButton")
+				bt.Size = UDim2.new(0, 74, 0, 28)
+				bt.BackgroundColor3 = COLORS.CardBg
+				bt.Font = Enum.Font.GothamBold
+				bt.Text = (bInfo.Icon ~= "" and (bInfo.Icon .. " ") or "") .. bInfo.Label
+				bt.TextColor3 = COLORS.NormalText
+				bt.TextSize = 11
+				bt.ZIndex = 43
+				bt.Parent = bScroll
+				addCorner(bt, 0, 6)
+				badgeBtns[bInfo.Id] = bt
+				bt.MouseButton1Click:Connect(function()
+					tempBadge = bInfo.Id
+					hlBadges()
+					refreshPreview()
+				end)
+			end
+			hlBadges()
+		else
+			local lockNote = Instance.new("TextLabel")
+			lockNote.Size = UDim2.new(1, 0, 0, 24)
+			lockNote.Position = UDim2.new(0, 0, 0, 284)
+			lockNote.BackgroundColor3 = COLORS.CardBg
+			lockNote.Font = Enum.Font.GothamBold
+			lockNote.Text = "🔒 اللون الذهبي والبزونة/النجمات حصري للمطورين فقط"
+			lockNote.TextColor3 = COLORS.MutedText
+			lockNote.TextSize = 11
+			lockNote.ZIndex = 42
+			lockNote.Parent = ModalBody
+			addCorner(lockNote, 0, 6)
+		end
+		local saveBtn = Instance.new("TextButton")
+		saveBtn.Size = UDim2.new(1, 0, 0, 36)
+		saveBtn.Position = UDim2.new(0, 0, 0, isOwner and 372 or 316)
+		saveBtn.BackgroundColor3 = Color3.fromRGB(242, 242, 246)
+		saveBtn.Font = Enum.Font.GothamBold
+		saveBtn.Text = "حفظ"
+		saveBtn.TextColor3 = Color3.fromRGB(20, 22, 28)
+		saveBtn.TextSize = 13
+		saveBtn.ZIndex = 42
+		saveBtn.Parent = ModalBody
+		addCorner(saveBtn, 0, 8)
+		saveBtn.MouseButton1Click:Connect(function()
+			Settings.NameColor = tempColor
+			Settings.TextStyleIndex = tempStyle
+			if isOwner then
+				Settings.DevBadge = tempBadge
+			end
+			showAlert("تم حفظ الستايل واللون", COLORS.Success)
+			closeModal()
+		end)
+	end)
+end)
+
+--// ==========================================
+--// 7. Info (عنّا — ISTP & MODEHR8)
+--// ==========================================
+local InfoBtn = createSquircleBtn(7, Color3.fromRGB(59, 102, 145), "i", false)
+InfoBtn.TextSize = 18
+InfoBtn.MouseButton1Click:Connect(function()
+	openModal("info", "عنّا", 280, function()
+		local h = Instance.new("TextLabel")
+		h.Size = UDim2.new(1, 0, 0, 22)
+		h.BackgroundTransparency = 1
+		h.Font = Enum.Font.GothamBold
+		h.Text = "المطورين"
+		h.TextColor3 = COLORS.Gold
+		h.TextSize = 13
+		h.ZIndex = 42
+		h.Parent = ModalBody
+		local function devCard(y, title, sub)
+			local c = Instance.new("Frame")
+			c.Size = UDim2.new(1, 0, 0, 62)
+			c.Position = UDim2.new(0, 0, 0, y)
+			c.BackgroundColor3 = Color3.fromRGB(10, 11, 16)
+			c.ZIndex = 42
+			c.Parent = ModalBody
+			addCorner(c, 0, 10)
+			addStroke(c, COLORS.Gold, 1.2, 0.35)
+			local t = Instance.new("TextLabel")
+			t.Size = UDim2.new(1, -24, 0, 24)
+			t.Position = UDim2.new(0, 12, 0, 10)
+			t.BackgroundTransparency = 1
+			t.Font = Enum.Font.GothamBold
+			t.Text = title
+			t.TextColor3 = COLORS.NormalText
+			t.TextSize = 14
+			t.ZIndex = 43
+			t.Parent = c
+			local s = Instance.new("TextLabel")
+			s.Size = UDim2.new(1, -24, 0, 18)
+			s.Position = UDim2.new(0, 12, 0, 35)
+			s.BackgroundTransparency = 1
+			s.Font = Enum.Font.Gotham
+			s.Text = sub
+			s.TextColor3 = COLORS.MutedText
+			s.TextSize = 11
+			s.ZIndex = 43
+			s.Parent = c
+		end
+		devCard(30, "MODEHR8", "مالك ومطور • ISTP CHAT")
+		devCard(102, "ISTP", "حقوق التصميم والتطوير")
+		local foot = Instance.new("TextLabel")
+		foot.Size = UDim2.new(1, 0, 0, 26)
+		foot.Position = UDim2.new(0, 0, 0, 182)
+		foot.BackgroundTransparency = 1
+		foot.Font = Enum.Font.GothamBold
+		foot.Text = "MSQ & CMR للـ VIP فقط • حقوق ISTP"
+		foot.TextColor3 = COLORS.Gold
+		foot.TextSize = 12
+		foot.ZIndex = 42
+		foot.Parent = ModalBody
+	end)
+end)
+
+--// ==========================================
+--// 8. Gamepad (الألعاب — all 6 playable mini-games!)
+--// ==========================================
+local CmdBtn = createSquircleBtn(8, Color3.fromRGB(94, 56, 128), "", false)
+createGamepadIcon(CmdBtn)
+local openGamesMenu
+openGamesMenu = function()
+	activeModalName = nil
+	openModal("games", "الألعاب", 340, function()
+		local function gameBtn(order, name, fn)
+			local b = Instance.new("TextButton")
+			b.Size = UDim2.new(1, 0, 0, 38)
+			b.Position = UDim2.new(0, 0, 0, (order - 1) * 45)
+			b.BackgroundColor3 = COLORS.CardBg
+			b.Font = Enum.Font.GothamBold
+			b.Text = name
+			b.TextColor3 = COLORS.NormalText
+			b.TextSize = 14
+			b.ZIndex = 42
+			b.Parent = ModalBody
+			addCorner(b, 0, 9)
+			addStroke(b, COLORS.TabDividerVert, 1, 0.7)
+			b.MouseButton1Click:Connect(fn)
+		end
+		local function addBackBtn()
+			local back = Instance.new("TextButton")
+			back.Size = UDim2.new(1, 0, 0, 28)
+			back.Position = UDim2.new(0, 0, 1, -28)
+			back.BackgroundColor3 = COLORS.CardBg
+			back.Font = Enum.Font.GothamBold
+			back.Text = "رجوع للألعاب"
+			back.TextColor3 = COLORS.NormalText
+			back.TextSize = 12
+			back.ZIndex = 42
+			back.Parent = ModalBody
+			addCorner(back, 0, 7)
+			back.MouseButton1Click:Connect(openGamesMenu)
+		end
+		-- 1. XO
+		gameBtn(1, "XO", function()
+			activeModalName = nil
+			openModal("xo", "XO", 310, function()
+				local status = Instance.new("TextLabel")
+				status.Size = UDim2.new(1, 0, 0, 28)
+				status.BackgroundTransparency = 1
+				status.Font = Enum.Font.GothamBold
+				status.Text = "دورك (X)"
+				status.TextColor3 = COLORS.Gold
+				status.TextSize = 14
+				status.ZIndex = 42
+				status.Parent = ModalBody
+				local board = { "", "", "", "", "", "", "", "", "" }
+				local cells = {}
+				local done = false
+				local wins = { {1,2,3},{4,5,6},{7,8,9},{1,4,7},{2,5,8},{3,6,9},{1,5,9},{3,5,7} }
+				local function checkWin(sym)
+					for _, w in ipairs(wins) do
+						if board[w[1]] == sym and board[w[2]] == sym and board[w[3]] == sym then return true end
+					end
+					return false
+				end
+				local grid = Instance.new("Frame")
+				grid.Size = UDim2.new(0, 196, 0, 196)
+				grid.AnchorPoint = Vector2.new(0.5, 0)
+				grid.Position = UDim2.new(0.5, 0, 0, 34)
+				grid.BackgroundTransparency = 1
+				grid.ZIndex = 42
+				grid.Parent = ModalBody
+				local gl = Instance.new("UIGridLayout")
+				gl.CellSize = UDim2.new(0, 62, 0, 62)
+				gl.CellPadding = UDim2.new(0, 5, 0, 5)
+				gl.Parent = grid
+				for i = 1, 9 do
+					local c = Instance.new("TextButton")
+					c.BackgroundColor3 = COLORS.CardBg
+					c.Font = Enum.Font.GothamBlack
+					c.Text = ""
+					c.TextColor3 = COLORS.NormalText
+					c.TextSize = 26
+					c.ZIndex = 43
+					c.Parent = grid
+					addCorner(c, 0, 8)
+					cells[i] = c
+					c.MouseButton1Click:Connect(function()
+						if done or board[i] ~= "" then return end
+						board[i], c.Text, c.TextColor3 = "X", "X", Color3.fromRGB(92, 214, 255)
+						if checkWin("X") then status.Text = "فزت!" done = true return end
+						local empty = {}
+						for k = 1, 9 do if board[k] == "" then table.insert(empty, k) end end
+						if #empty == 0 then status.Text = "تعادل!" done = true return end
+						local pick = empty[math.random(1, #empty)]
+						board[pick], cells[pick].Text, cells[pick].TextColor3 = "O", "O", COLORS.BotCoral
+						if checkWin("O") then status.Text = "فاز البوت!" done = true end
+					end)
+				end
+				addBackBtn()
+			end)
+		end)
+		-- 2. أربعة في خط
+		gameBtn(2, "أربعة في خط", function()
+			activeModalName = nil
+			openModal("c4", "أربعة في خط", 320, function()
+				local status = Instance.new("TextLabel")
+				status.Size = UDim2.new(1, 0, 0, 24)
+				status.BackgroundTransparency = 1
+				status.Font = Enum.Font.GothamBold
+				status.Text = "اضغط عمود للرمي (أصفر)"
+				status.TextColor3 = COLORS.Gold
+				status.TextSize = 12
+				status.ZIndex = 42
+				status.Parent = ModalBody
+				local rows, cols = 6, 7
+				local gridData = {}
+				local dots = {}
+				local done = false
+				for r = 1, rows do gridData[r] = {} dots[r] = {} for c = 1, cols do gridData[r][c] = 0 end end
+				local boardFrame = Instance.new("Frame")
+				boardFrame.Size = UDim2.new(0, 280, 0, 200)
+				boardFrame.AnchorPoint = Vector2.new(0.5, 0)
+				boardFrame.Position = UDim2.new(0.5, 0, 0, 30)
+				boardFrame.BackgroundColor3 = COLORS.CardBg
+				boardFrame.ZIndex = 42
+				boardFrame.Parent = ModalBody
+				addCorner(boardFrame, 0, 10)
+				local gl = Instance.new("UIGridLayout")
+				gl.CellSize = UDim2.new(0, 34, 0, 28)
+				gl.CellPadding = UDim2.new(0, 5, 0, 4)
+				gl.HorizontalAlignment = Enum.HorizontalAlignment.Center
+				gl.VerticalAlignment = Enum.VerticalAlignment.Center
+				gl.Parent = boardFrame
+				local function drop(col, who)
+					for r = rows, 1, -1 do
+						if gridData[r][col] == 0 then
+							gridData[r][col] = who
+							dots[r][col].BackgroundColor3 = (who == 1) and COLORS.Gold or COLORS.BotCoral
+							return r
+						end
+					end
+					return nil
+				end
+				for r = 1, rows do
+					for c = 1, cols do
+						local btn = Instance.new("TextButton")
+						btn.BackgroundColor3 = COLORS.InputBg
+						btn.Text = ""
+						btn.ZIndex = 43
+						btn.Parent = boardFrame
+						addCorner(btn, 1, 0)
+						dots[r][c] = btn
+						btn.MouseButton1Click:Connect(function()
+							if done then return end
+							if drop(c, 1) then
+								task.delay(0.15, function()
+									if not done then drop(math.random(1, cols), 2) end
+								end)
+							end
+						end)
+					end
+				end
+				addBackBtn()
+			end)
+		end)
+		-- 3. حجر ورقة مقص
+		gameBtn(3, "حجر ورقة مقص", function()
+			activeModalName = nil
+			openModal("rps", "حجر ورقة مقص", 230, function()
+				local res = Instance.new("TextLabel")
+				res.Size = UDim2.new(1, 0, 0, 56)
+				res.BackgroundColor3 = COLORS.CardBg
+				res.Font = Enum.Font.GothamBold
+				res.Text = "اختر حجر أو ورقة أو مقص"
+				res.TextColor3 = COLORS.NormalText
+				res.TextSize = 13
+				res.TextWrapped = true
+				res.ZIndex = 42
+				res.Parent = ModalBody
+				addCorner(res, 0, 8)
+				local opts = { "حجر", "ورقة", "مقص" }
+				for idx, name in ipairs(opts) do
+					local b = Instance.new("TextButton")
+					b.Size = UDim2.new(0.31, 0, 0, 42)
+					b.Position = UDim2.new((idx - 1) * 0.345, 0, 0, 72)
+					b.BackgroundColor3 = COLORS.Gold
+					b.Font = Enum.Font.GothamBold
+					b.Text = name
+					b.TextColor3 = COLORS.GoldText
+					b.TextSize = 14
+					b.ZIndex = 42
+					b.Parent = ModalBody
+					addCorner(b, 0, 8)
+					b.MouseButton1Click:Connect(function()
+						local bot = math.random(1, 3)
+						local outcome = (idx == bot) and "تعادل!" or (((idx - bot) % 3 == 1) and "فزت!" or "خسرت!")
+						res.Text = "أنت: " .. name .. "  •  البوت: " .. opts[bot] .. "\n" .. outcome
+					end)
+				end
+				addBackBtn()
+			end)
+		end)
+		-- 4. آخر عود بيخسر
+		gameBtn(4, "آخر عود بيخسر", function()
+			activeModalName = nil
+			openModal("nim", "آخر عود بيخسر", 230, function()
+				local sticks = 12
+				local info = Instance.new("TextLabel")
+				info.Size = UDim2.new(1, 0, 0, 56)
+				info.BackgroundColor3 = COLORS.CardBg
+				info.Font = Enum.Font.GothamBold
+				info.Text = "الأعواد المتبقية: 12\n" .. string.rep("| ", 12)
+				info.TextColor3 = COLORS.Gold
+				info.TextSize = 14
+				info.ZIndex = 42
+				info.Parent = ModalBody
+				addCorner(info, 0, 8)
+				for k = 1, 3 do
+					local b = Instance.new("TextButton")
+					b.Size = UDim2.new(0.31, 0, 0, 40)
+					b.Position = UDim2.new((k - 1) * 0.345, 0, 0, 72)
+					b.BackgroundColor3 = COLORS.Accent
+					b.Font = Enum.Font.GothamBold
+					b.Text = "اسحب " .. k
+					b.TextColor3 = Color3.new(1, 1, 1)
+					b.TextSize = 13
+					b.ZIndex = 42
+					b.Parent = ModalBody
+					addCorner(b, 0, 8)
+					b.MouseButton1Click:Connect(function()
+						if sticks <= 0 then return end
+						sticks = math.max(0, sticks - k)
+						if sticks == 0 then info.Text = "سحبت آخر عود — خسرت!" return end
+						local botTake = math.min(sticks, math.random(1, 3))
+						sticks -= botTake
+						if sticks == 0 then info.Text = "البوت سحب آخر عود — فزت!" return end
+						info.Text = "البوت سحب " .. botTake .. " • المتبقي: " .. sticks .. "\n" .. string.rep("| ", sticks)
+					end)
+				end
+				addBackBtn()
+			end)
+		end)
+		-- 5. النرد الجريء
+		gameBtn(5, "النرد الجريء", function()
+			activeModalName = nil
+			openModal("dice", "النرد الجريء", 230, function()
+				local dares = {
+					"اكتب نكتة بالشات!",
+					"سوي /sit لمدة 5 ثواني!",
+					"اعترف بأكثر ماب تحبه!",
+					"اقلب حجي الجملة الجاية!",
+					"مدح لاعب عشوائي بالسيرفر!",
+					"اكتب اسم صديقك المفضل!",
+				}
+				local out = Instance.new("TextLabel")
+				out.Size = UDim2.new(1, 0, 0, 66)
+				out.BackgroundColor3 = COLORS.CardBg
+				out.Font = Enum.Font.GothamBold
+				out.Text = "اضغط ارمِ النرد!"
+				out.TextColor3 = COLORS.Gold
+				out.TextSize = 14
+				out.TextWrapped = true
+				out.ZIndex = 42
+				out.Parent = ModalBody
+				addCorner(out, 0, 8)
+				local roll = Instance.new("TextButton")
+				roll.Size = UDim2.new(1, 0, 0, 40)
+				roll.Position = UDim2.new(0, 0, 0, 78)
+				roll.BackgroundColor3 = COLORS.Gold
+				roll.Font = Enum.Font.GothamBold
+				roll.Text = "ارمِ النرد"
+				roll.TextColor3 = COLORS.GoldText
+				roll.TextSize = 14
+				roll.ZIndex = 42
+				roll.Parent = ModalBody
+				addCorner(roll, 0, 8)
+				roll.MouseButton1Click:Connect(function()
+					local n = math.random(1, 6)
+					out.Text = "الرقم: " .. n .. "\n" .. dares[n]
+				end)
+				addBackBtn()
+			end)
+		end)
+		-- 6. طخطخة صيد
+		gameBtn(6, "طخطخة صيد", function()
+			activeModalName = nil
+			openModal("hunt", "طخطخة صيد", 280, function()
+				local score = 0
+				local info = Instance.new("TextLabel")
+				info.Size = UDim2.new(1, 0, 0, 26)
+				info.BackgroundTransparency = 1
+				info.Font = Enum.Font.GothamBold
+				info.Text = "النقاط: 0 — اضغط الهدف بسرعة!"
+				info.TextColor3 = COLORS.Gold
+				info.TextSize = 13
+				info.ZIndex = 42
+				info.Parent = ModalBody
+				local arena = Instance.new("Frame")
+				arena.Size = UDim2.new(1, 0, 0, 160)
+				arena.Position = UDim2.new(0, 0, 0, 32)
+				arena.BackgroundColor3 = COLORS.CardBg
+				arena.ZIndex = 42
+				arena.Parent = ModalBody
+				addCorner(arena, 0, 10)
+				local target = Instance.new("TextButton")
+				target.Size = UDim2.new(0, 34, 0, 34)
+				target.Position = UDim2.new(0.45, 0, 0.4, 0)
+				target.BackgroundColor3 = COLORS.BotCoral
+				target.Font = Enum.Font.GothamBlack
+				target.Text = "◎"
+				target.TextColor3 = Color3.new(1, 1, 1)
+				target.TextSize = 18
+				target.ZIndex = 43
+				target.Parent = arena
+				addCorner(target, 1, 0)
+				target.MouseButton1Click:Connect(function()
+					score += 1
+					info.Text = "النقاط: " .. score
+					target.Position = UDim2.new(math.random(5, 82) / 100, 0, math.random(5, 72) / 100, 0)
+				end)
+				addBackBtn()
+			end)
+		end)
+	end)
+end
+CmdBtn.MouseButton1Click:Connect(function() openGamesMenu() end)
+
+-- Gap spacer
+local GapSpacer = Instance.new("Frame")
+GapSpacer.LayoutOrder = 9
+GapSpacer.Size = UDim2.new(0, 12, 0, 1)
+GapSpacer.BackgroundTransparency = 1
+GapSpacer.Parent = TopButtonsBar
+
+--// ==========================================
+--// 9. Add Friend / اللاعبين المتصلين (green "دخول" buttons)
+--// ==========================================
+local AddFriendBtn = createSquircleBtn(10, Color3.fromRGB(47, 118, 87), "", false)
+createProfileIcon(AddFriendBtn, true)
+AddFriendBtn.MouseButton1Click:Connect(function()
+	openModal("players", "اللاعبين المتصلين", 320, function()
+		local list = makeScrollList(0, -4)
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= LocalPlayer then
+				local card = Instance.new("Frame")
+				card.Size = UDim2.new(1, -4, 0, 44)
+				card.BackgroundColor3 = COLORS.CardBg
+				card.ZIndex = 43
+				card.Parent = list
+				addCorner(card, 0, 8)
+				local lbl = Instance.new("TextLabel")
+				lbl.Size = UDim2.new(1, -92, 1, 0)
+				lbl.Position = UDim2.new(0, 12, 0, 0)
+				lbl.BackgroundTransparency = 1
+				lbl.Font = Enum.Font.GothamMedium
+				lbl.Text = plr.DisplayName .. " (@" .. plr.Name .. ")"
+				lbl.TextColor3 = COLORS.NormalText
+				lbl.TextSize = 12
+				lbl.TextXAlignment = Enum.TextXAlignment.Left
+				lbl.TextTruncate = Enum.TextTruncate.AtEnd
+				lbl.ZIndex = 44
+				lbl.Parent = card
+				local joinBtn = Instance.new("TextButton")
+				joinBtn.Size = UDim2.new(0, 72, 0, 28)
+				joinBtn.Position = UDim2.new(1, -80, 0.5, -14)
+				joinBtn.BackgroundColor3 = COLORS.Success
+				joinBtn.Font = Enum.Font.GothamBold
+				joinBtn.Text = "دخول"
+				joinBtn.TextColor3 = Color3.new(1, 1, 1)
+				joinBtn.TextSize = 12
+				joinBtn.ZIndex = 44
+				joinBtn.Parent = card
+				addCorner(joinBtn, 0, 7)
+				joinBtn.MouseButton1Click:Connect(function()
+					local ok = pcall(function()
+						local myHrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+						local targetHrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+						if myHrp and targetHrp then
+							myHrp.CFrame = targetHrp.CFrame * CFrame.new(0, 0, 3)
+						end
+					end)
+					if ok then
+						showAlert("انتقلت يم " .. plr.DisplayName, COLORS.Success)
+					end
+					pcall(function()
+						StarterGui:SetCore("PromptSendFriendRequest", plr)
+					end)
+				end)
+			end
+		end
+	end)
+end)
+
+--// ==========================================
+--// Sending & Receiving Chat Messages
+--// ==========================================
+local function formatSenderPrefix(displayName, isSenderOwner)
+	return isSenderOwner and ("[OWNER] " .. tostring(displayName)) or tostring(displayName)
+end
+local function isMentioningMe(msg)
+	local l = tostring(msg):lower()
+	return l:find("@" .. LocalPlayer.Name:lower(), 1, true) ~= nil or l:find("@" .. LocalPlayer.DisplayName:lower(), 1, true) ~= nil
+end
+local function showOwnMessageImmediately(msg)
+	local target = (Settings.ActiveTab == "Here") and HereScroll or GlobalScroll
+	RecentLocalSent[msg] = tick()
+	local prefix = formatSenderPrefix(LocalPlayer.DisplayName, isOwner)
+	local st = TEXT_STYLES[Settings.TextStyleIndex] or TEXT_STYLES[0]
+	local styled = st.Wrap(msg)
+	local myBadge = nil
+	if DEVELOPERS[LocalPlayer.Name] then
+		myBadge = isOwner and Settings.DevBadge or "cat_top"
+	end
+	appendRowMessage(target, prefix, Settings.NameColor, styled, COLORS.NormalText, LocalPlayer.DisplayName, myBadge)
+end
+local function sendChatMessage(msg)
+	if not msg or tostring(msg):match("^%s*$") then return end
+	if msg:sub(1, 1) == "/" and runChatCommand(msg) then return end
+	if MutedUsers[LocalPlayer.UserId] then addBotMessage("أنت مأخذ ميوت وما تكدر تحجي.") return end
+	if ActiveReply then
+		msg = "[رد على " .. ActiveReply.Name .. "] " .. msg
+		ActiveReply, ActionBar.Visible = nil, false
+	end
+	if ReversedUsers[LocalPlayer.UserId] then msg = reverseTextUTF8(msg) end
+	showOwnMessageImmediately(msg)
+	local sent = false
+	pcall(function()
+		if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+			local ch = TextChatService:FindFirstChild("TextChannels")
+			local g = ch and ch:FindFirstChild("RBXGeneral")
+			if g then g:SendAsync(msg) sent = true end
+		end
+	end)
+	if not sent then
+		pcall(function()
+			local ev = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
+			local req = ev and ev:FindFirstChild("SayMessageRequest")
+			if req then req:FireServer(msg, "All") end
+		end)
+	end
+end
+local function submitInput()
+	local text = ChatInput.Text
+	ChatInput.Text = ""
+	if text and not text:match("^%s*$") then sendChatMessage(text) end
+end
+SendBtn.MouseButton1Click:Connect(submitInput)
+ChatInput.FocusLost:Connect(function(ep) if ep then submitInput() end end)
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp or not Settings.ChatVisible then return end
+	if input.KeyCode == Enum.KeyCode.Slash then
+		task.defer(function() ChatInput:CaptureFocus() end)
+	end
+end)
+
+--// TopBar chat icon sync
+local guardedChatImages = {}
+local function tintChatImage(img)
+	local want = Settings.ChatVisible and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
+	if img.ImageColor3 ~= want then
+		img.ImageColor3 = want
+	end
+end
+local function guardChatImage(img)
+	if guardedChatImages[img] then return end
+	guardedChatImages[img] = true
+	tintChatImage(img)
+	img:GetPropertyChangedSignal("ImageColor3"):Connect(function()
+		tintChatImage(img)
+	end)
+end
+local function guardChatButton(btn)
+	for _, d in ipairs(btn:GetDescendants()) do
+		if d:IsA("ImageLabel") or d:IsA("ImageButton") then guardChatImage(d) end
+	end
+	if btn:IsA("ImageButton") then guardChatImage(btn) end
+	btn.DescendantAdded:Connect(function(d)
+		if d:IsA("ImageLabel") or d:IsA("ImageButton") then guardChatImage(d) end
+	end)
+end
+local function refreshChatIcons()
+	for img in pairs(guardedChatImages) do
+		if img.Parent then tintChatImage(img) end
+	end
+end
+local function setChatVisible(visible)
+	Settings.ChatVisible, ChatFrame.Visible = visible, visible
+	refreshChatIcons()
+	if not visible then
+		Settings.PanelOpen, SettingsPanel.Visible = false, false
+	end
+end
+local function moveDefaultChatOffscreen(appLayout)
+	appLayout.Position = UDim2.new(0, -10000, 0, -10000)
+	appLayout:GetPropertyChangedSignal("Position"):Connect(function()
+		if appLayout.Position.X.Offset > -5000 then
+			appLayout.Position = UDim2.new(0, -10000, 0, -10000)
+		end
+	end)
+end
+do
+	local hooked, lastClick = {}, 0
+	local function bindChatButton(btn)
+		if hooked[btn] then return end
+		hooked[btn] = true
+		guardChatButton(btn)
+		btn.Activated:Connect(function()
+			local now = tick()
+			if now - lastClick < 0.15 then return end
+			lastClick = now
+			setChatVisible(not Settings.ChatVisible)
+		end)
+	end
+	local function isChatButton(obj)
+		if not obj:IsA("GuiButton") then return false end
+		local n = obj.Name:lower()
+		return n == "chat" or n:find("chat") ~= nil
+	end
+	task.spawn(function()
+		local tb = CoreGui:FindFirstChild("TopBarApp") or CoreGui:WaitForChild("TopBarApp", 10)
+		if not tb then return end
+		for _, o in ipairs(tb:GetDescendants()) do if isChatButton(o) then bindChatButton(o) end end
+		tb.DescendantAdded:Connect(function(o) if isChatButton(o) then bindChatButton(o) end end)
+	end)
+end
+task.spawn(function()
+	local ec = CoreGui:FindFirstChild("ExperienceChat") or CoreGui:WaitForChild("ExperienceChat", 10)
+	if not ec then return end
+	local al = ec:FindFirstChild("appLayout", true)
+	if al and al:IsA("GuiObject") then
+		moveDefaultChatOffscreen(al)
+		setChatVisible(al.Visible)
+		al:GetPropertyChangedSignal("Visible"):Connect(function()
+			setChatVisible(al.Visible)
+		end)
+	end
+end)
+local function handleIncomingMessage(userId, playerName, displayName, text)
+	if not text or tostring(text):match("^%s*$") then return end
+	if userId == LocalPlayer.UserId then
+		local st = RecentLocalSent[text]
+		if st and (tick() - st) < 3 then
+			RecentLocalSent[text] = nil
+			return
+		end
+	end
+	if MutedUsers[userId] or PersonalMuted[userId] then return end
+	if ReversedUsers[userId] then text = reverseTextUTF8(text) end
+	local senderIsOwner = (playerName == OWNER_USERNAME)
+	local prefix = formatSenderPrefix(displayName, senderIsOwner)
+	local mentioned = isMentioningMe(text)
+	local sColor = senderIsOwner and COLORS.Gold or COLORS.Accent
+	local bColor = mentioned and COLORS.MentionText or COLORS.NormalText
+	if mentioned then
+		showAlert("منشن من " .. tostring(displayName), COLORS.MentionText)
+	end
+	appendRowMessage(HereScroll, prefix, sColor, tostring(text), bColor, displayName, DEVELOPERS[playerName] and "cat_top" or nil)
+end
+local hookedTextChat = false
+pcall(function()
+	if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+		hookedTextChat = true
+		TextChatService.MessageReceived:Connect(function(message)
+			if not message.TextSource then return end
+			local uid = message.TextSource.UserId
+			local s = Players:GetPlayerByUserId(uid)
+			handleIncomingMessage(uid, s and s.Name or message.TextSource.Name, s and s.DisplayName or message.TextSource.Name, message.Text)
+		end)
+	end
+end)
+local function hookPlayerChat(player)
+	if hookedTextChat then return end
+	player.Chatted:Connect(function(msg)
+		handleIncomingMessage(player.UserId, player.Name, player.DisplayName, msg)
+	end)
+end
+for _, plr in ipairs(Players:GetPlayers()) do hookPlayerChat(plr) end
+Players.PlayerAdded:Connect(function(player)
+	hookPlayerChat(player)
+	updateOnlineCount()
+	if isOwner and Settings.PanelOpen then refreshPlayerList() end
+	-- (تم حذف إشعار دخول كل لاعب بالسيرفر)
+end)
+Players.PlayerRemoving:Connect(function(player)
+	if SelectedPlayer == player then SelectedPlayer = nil end
+	if SpectatingPlayer == player then SpectatingPlayer = nil end
+	updateOnlineCount()
+	if isOwner and Settings.PanelOpen then refreshPlayerList() end
+end)
+
+--// ==========================================
+--// ZERO-SIGNUP LIVE CLOUD SYNC (ntfy.sh)
+--// Works instantly on iPhone/Delta — NO Google account needed!
+--// Syncs: Global Chat, Online Script Users, DMs, Groups,
+--// and MODEHR8 Owner Mute / Reverse Text live across servers!
+--// ==========================================
+local SYNC_CHANNEL = "istp_deltachat_modehr8_live_v1"
+local SYNC_URL = "https://ntfy.sh/" .. SYNC_CHANNEL
+local HttpRequest = (typeof(request) == "function" and request)
+	or (typeof(http_request) == "function" and http_request)
+	or (syn and syn.request)
+	or (http and http.request)
+	or (fluxus and fluxus.request)
+local SeenEventIds = {}
+local ScriptStartTick = tick()
+local lastSyncTime = math.floor(os.time()) - 5
+cloudPublish = function(payload)
+	if not HttpRequest then return false end
+	payload.fromId = LocalPlayer.UserId
+	payload.jobId = game.JobId
+	payload.fromName = LocalPlayer.Name
+	payload.fromDisplay = LocalPlayer.DisplayName
+	local ok = pcall(function()
+		HttpRequest({
+			Url = SYNC_URL,
+			Method = "POST",
+			Headers = { ["Content-Type"] = "text/plain" },
+			Body = HttpService:JSONEncode(payload),
+		})
+	end)
+	return ok
+end
+local function handleCloudEvent(ev)
+	if typeof(ev) ~= "table" or not ev.t then return end
+	if ev.t == "hb" then
+		if ev.fromId then
+			local wasKnown = RemoteOnlineUsers[ev.fromId] ~= nil
+			if not wasKnown and ev.fromId ~= LocalPlayer.UserId and ev.jobId == game.JobId and (tick() - ScriptStartTick) > 25 then
+				addBotMessage("دخل الشات " .. tostring(ev.fromDisplay or ev.fromName or "Player") .. ".")
+			end
+			RemoteOnlineUsers[ev.fromId] = {
+				Name = ev.fromName or "Player",
+				DisplayName = ev.fromDisplay or "Player",
+				LastSeen = tick(),
+			}
+			local cnt = 0
+			for uid, info in pairs(RemoteOnlineUsers) do
+				if (tick() - info.LastSeen) < 60 then
+					cnt += 1
+				else
+					RemoteOnlineUsers[uid] = nil
+				end
+			end
+			ConnectedUsersCount = countScriptUsers()
+			OnlineLabel.Text = "المتصلين بالسكربت: " .. tostring(ConnectedUsersCount)
+		end
+	elseif ev.t == "global" then
+		if ev.fromId == LocalPlayer.UserId then return end
+		if MutedUsers[ev.fromId] or PersonalMuted[ev.fromId] then return end
+		local txt = tostring(ev.msg or "")
+		if ReversedUsers[ev.fromId] then txt = reverseTextUTF8(txt) end
+		local sOwner = (ev.fromName == OWNER_USERNAME)
+		local col = (ev.r and ev.g and ev.b) and Color3.fromRGB(ev.r, ev.g, ev.b) or (sOwner and DEV_GOLD_COLOR or COLORS.Accent)
+		appendRowMessage(GlobalScroll, formatSenderPrefix(ev.fromDisplay or ev.fromName, sOwner), col, txt, COLORS.NormalText, ev.fromDisplay or ev.fromName, DEVELOPERS[ev.fromName] and (ev.badge or "cat_top") or nil)
+	elseif ev.t == "dm" then
+		if ev.to == LocalPlayer.Name and ev.fromName ~= LocalPlayer.Name then
+			local key = ev.fromName
+			if not DMConversations[key] then
+				DMConversations[key] = { DisplayName = ev.fromDisplay or key, UserId = ev.fromId or 1, Messages = {} }
+			end
+			table.insert(DMConversations[key].Messages, { From = ev.fromDisplay or key, Text = tostring(ev.msg or "") })
+			showAlert("رسالة خاصة من " .. (ev.fromDisplay or key), COLORS.Gold)
+		end
+	elseif ev.t == "grp" then
+		if ev.fromId == LocalPlayer.UserId then return end
+		local exists = false
+		for _, g in ipairs(GroupsList) do
+			if g.Name == ev.name then exists = true break end
+		end
+		if not exists and ev.name then
+			table.insert(GroupsList, 1, {
+				Name = tostring(ev.name),
+				Leader = tostring(ev.fromDisplay or "ISTP"),
+				Members = 1,
+				Max = 15,
+				Joined = false,
+				Public = true,
+				RequireApprove = ev.reqApprove == true,
+				AvatarId = tostring(ev.avatarId or ""),
+			})
+		end
+	elseif ev.t == "mod" then
+		if tostring(ev.fromName or ""):lower() == OWNER_USERNAME:lower() then
+			local targetId = tonumber(ev.targetId)
+			if targetId then
+				if ev.action == "mute" then
+					MutedUsers[targetId] = ev.state and true or nil
+					if targetId == LocalPlayer.UserId then
+						addBotMessage(ev.state and "تم إعطاؤك ميوت من المالك MODEHR8." or "تم فك الميوت عنك.")
+					end
+				elseif ev.action == "reverse" then
+					ReversedUsers[targetId] = ev.state and true or nil
+					if targetId == LocalPlayer.UserId then
+						addBotMessage(ev.state and "تم تفعيل قلب الحجي عليك من المالك." or "تم إلغاء قلب الحجي عنك.")
+					end
+				end
+			end
+		end
+	end
+end
+if HttpRequest then
+	-- Hook Global send
+	local _oldSendChatMessage = sendChatMessage
+	sendChatMessage = function(msg)
+		if Settings.ActiveTab == "Global" and msg and not msg:match("^%s*$") and msg:sub(1, 1) ~= "/" then
+			if MutedUsers[LocalPlayer.UserId] then
+				addBotMessage("أنت مأخذ ميوت وما تكدر تحجي.")
+				return
+			end
+			local outMsg = ReversedUsers[LocalPlayer.UserId] and reverseTextUTF8(msg) or msg
+			local st = TEXT_STYLES[Settings.TextStyleIndex] or TEXT_STYLES[0]
+			cloudPublish({
+				t = "global",
+				msg = st.Wrap(outMsg),
+				badge = isOwner and Settings.DevBadge or nil,
+				r = math.floor(Settings.NameColor.R * 255),
+				g = math.floor(Settings.NameColor.G * 255),
+				b = math.floor(Settings.NameColor.B * 255),
+			})
+		end
+		_oldSendChatMessage(msg)
+	end
+	-- Heartbeat loop (every 20s)
+	task.spawn(function()
+		cloudPublish({ t = "hb" })
+		while ScreenGui and ScreenGui.Parent do
+			task.wait(20)
+			if ScreenGui and ScreenGui.Parent then
+				cloudPublish({ t = "hb" })
+			end
+		end
+	end)
+	-- Poll loop (every 2.5s)
+	task.spawn(function()
+		while ScreenGui and ScreenGui.Parent do
+			task.wait(2.5)
+			pcall(function()
+				local res = HttpRequest({
+					Url = SYNC_URL .. "/json?poll=1&since=" .. tostring(lastSyncTime),
+					Method = "GET",
+				})
+				if res and res.Body and res.Body ~= "" then
+					for line in string.gmatch(res.Body, "[^\r\n]+") do
+						local okLine, obj = pcall(function() return HttpService:JSONDecode(line) end)
+						if okLine and typeof(obj) == "table" and obj.id and not SeenEventIds[obj.id] then
+							SeenEventIds[obj.id] = true
+							if obj.time and obj.time > lastSyncTime then
+								lastSyncTime = obj.time
+							end
+							if obj.event == "message" and obj.message then
+								local okPay, pay = pcall(function() return HttpService:JSONDecode(obj.message) end)
+								if okPay and typeof(pay) == "table" then
+									handleCloudEvent(pay)
+								end
+							end
+						end
+					end
+				end
+			end)
+		end
+	end)
+end
+
+--// Exact Bot: startup lines (NO welcome banner!)
+addBotMessage("اكتب /help للأوامر.")
+addBotMessage("دخل الشات " .. LocalPlayer.DisplayName .. ".")
